@@ -1,0 +1,188 @@
+name: Release
+
+# Costruisce l'app per Android, Windows e Linux e la pubblica come "release".
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# Si può lanciare anche a mano (Actions -> Release -> Run workflow): in quel caso i
+# file restano negli "artifacts" della esecuzione e non si crea nessuna release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Tienila uguale alla versione con cui sviluppi (`flutter --version`).
+  FLUTTER_VERSION: "@@FLUTTER_VERSION@@"
+  NAME: @@SLUG@@-${{ github.ref_name }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      # Token di sola lettura sul repository del kit (vedi docs/RILASCIO.md del kit).
+      # Se il repository del kit è pubblico non serve: lascia il secret vuoto.
+      KIT_TOKEN: ${{ secrets.KIT_TOKEN }}
+    defaults:
+      run:
+        working-directory: @@APP_DIR@@
+    steps:
+      - uses: actions/checkout@v4
+      - name: Accesso al kit condiviso (serve solo se il suo repository è privato)
+        if: ${{ env.KIT_TOKEN != '' }}
+        shell: bash
+        run: |
+          git config --global \
+            url."https://x-access-token:${KIT_TOKEN}@github.com/@@KIT_REPO@@".insteadOf \
+            "https://github.com/@@KIT_REPO@@"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Progetto Android (solo se non è già nel repository)
+        run: |
+          [ -d android ] || flutter create --platforms=android --org @@ORG@@ --project-name @@SLUG@@ .
+          flutter pub get
+          # strato Android del kit (permessi, ponte), se l'app usa shared_folders_flutter
+          if grep -q shared_folders_flutter pubspec.yaml; then
+            python3 @@TOOL@@/shared_folders_android_setup.py
+          fi
+          python3 @@TOOL@@/android_release.py --app-id @@APP_ID@@
+      - name: Chiave di firma
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::Nessuna chiave di firma nei secrets: l'APK sarà firmato con la chiave di debug."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/@@SLUG@@-release.jks
+          {
+            echo "storeFile=@@SLUG@@-release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > android/key.properties
+      - name: Compila l'APK
+        run: |
+          flutter pub get
+          flutter build apk --release
+      - name: Rinomina
+        run: |
+          mkdir -p @@ROOT@@/dist
+          cp build/app/outputs/flutter-apk/app-release.apk "@@ROOT@@/dist/${NAME}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*
+
+  windows:
+    runs-on: windows-latest
+    env:
+      KIT_TOKEN: ${{ secrets.KIT_TOKEN }}
+    defaults:
+      run:
+        working-directory: @@APP_DIR@@
+    steps:
+      - uses: actions/checkout@v4
+      - name: Accesso al kit condiviso (serve solo se il suo repository è privato)
+        if: ${{ env.KIT_TOKEN != '' }}
+        shell: bash
+        run: |
+          git config --global \
+            url."https://x-access-token:${KIT_TOKEN}@github.com/@@KIT_REPO@@".insteadOf \
+            "https://github.com/@@KIT_REPO@@"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Progetto Windows (solo se non è già nel repository)
+        shell: bash
+        run: |
+          [ -d windows ] || flutter create --platforms=windows --org @@ORG@@ --project-name @@SLUG@@ .
+          python @@TOOL@@/icons_install.py
+      - name: Compila
+        run: |
+          flutter pub get
+          flutter build windows --release
+      - name: Zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force @@ROOT@@/dist | Out-Null
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "@@ROOT@@/dist/$env:NAME-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  linux:
+    runs-on: ubuntu-latest
+    env:
+      KIT_TOKEN: ${{ secrets.KIT_TOKEN }}
+    defaults:
+      run:
+        working-directory: @@APP_DIR@@
+    steps:
+      - uses: actions/checkout@v4
+      - name: Accesso al kit condiviso (serve solo se il suo repository è privato)
+        if: ${{ env.KIT_TOKEN != '' }}
+        shell: bash
+        run: |
+          git config --global \
+            url."https://x-access-token:${KIT_TOKEN}@github.com/@@KIT_REPO@@".insteadOf \
+            "https://github.com/@@KIT_REPO@@"
+      - name: Librerie di sistema
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Progetto Linux (solo se non è già nel repository)
+        run: '[ -d linux ] || flutter create --platforms=linux --org @@ORG@@ --project-name @@SLUG@@ .'
+      - name: Compila
+        run: |
+          flutter pub get
+          flutter build linux --release
+      - name: Pacchetto
+        run: |
+          pkg="@@SLUG@@-linux-x64"
+          rm -rf "/tmp/$pkg" && mkdir -p "/tmp/$pkg/icons"
+          cp -r build/linux/x64/release/bundle/. "/tmp/$pkg/"
+          cp assets/icon/@@SLUG@@_*.png "/tmp/$pkg/icons/"
+          cp @@ROOT@@/packaging/linux/install.sh "/tmp/$pkg/install.sh"
+          mkdir -p @@ROOT@@/dist
+          tar -C /tmp -czf "@@ROOT@@/dist/${NAME}-linux-x64.tar.gz" "$pkg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Crea la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "@@NAME@@ $GITHUB_REF_NAME" \
+            --generate-notes

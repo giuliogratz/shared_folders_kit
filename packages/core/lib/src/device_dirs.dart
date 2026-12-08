@@ -62,6 +62,37 @@ final class DeviceDirs {
     }
   }
 
+  /// Il file delle preferenze di questo dispositivo (vedi `FolderPrefs`):
+  ///
+  /// * Linux: `$XDG_CONFIG_HOME/<slug>/prefs.json` (o `~/.config/…`)
+  /// * Windows: `%APPDATA%\<Nome>\prefs.json`
+  /// * Android: `prefs.json` nella cartella privata dell'app
+  ///   ([androidFilesDir], dal ponte Android: il "home" di Android non è
+  ///   scrivibile).
+  String prefsFile({String? androidFilesDir}) {
+    switch (os) {
+      case DeviceOs.android:
+        return '${androidFilesDir ?? Directory.systemTemp.path}/prefs.json';
+      case DeviceOs.windows:
+        final base = _env['APPDATA'] ?? _env['USERPROFILE'] ?? '.';
+        return '$base\\$appName\\prefs.json';
+      case DeviceOs.linux:
+      case DeviceOs.other:
+        final base = _env['XDG_CONFIG_HOME'] ?? '$_home/.config';
+        return '$base/$appSlug/prefs.json';
+    }
+  }
+
+  /// Cartella dei dati proposta al primo avvio: `<memoria>/<Nome>` su Android,
+  /// `~/<Nome>` altrove.
+  String suggestedDataDir({String? androidRoot}) {
+    if (os == DeviceOs.android) {
+      return '${androidRoot ?? defaultAndroidRoot}/$appName';
+    }
+    final sep = os == DeviceOs.windows ? '\\' : '/';
+    return '$_home$sep$appName';
+  }
+
   /// Dove salvare le esportazioni: la cartella dei download.
   Future<String> exportDir({String? androidRoot}) async {
     switch (os) {

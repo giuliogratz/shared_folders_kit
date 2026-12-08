@@ -6,17 +6,22 @@ Tieni accanto [PLAYBOOK.md](PLAYBOOK.md) (le regole e i perché) e
 [`packages/core/example/notes_demo.dart`](../packages/core/example/notes_demo.dart)
 (tutto insieme, eseguibile).
 
-## 0. Prima di tutto: pubblicare il kit (una volta)
+## 0. Prima di tutto: pubblicare il kit (una volta, e a ogni versione)
 
 La dipendenza è un tag di git, quindi il kit deve essere su GitHub col tag:
 
 ```bash
 cd shared_folders_kit
-git init -b main && git add . && git commit -m "Tappa 1: nucleo in puro Dart"
+git init -b main && git add . && git commit -m "Kit condiviso"
 git remote add origin https://github.com/giuliogratz/shared_folders_kit.git
 git push -u origin main
-git tag v0.1.0 && git push origin v0.1.0
+git tag v0.2.0 && git push origin v0.2.0
 ```
+
+A ogni versione nuova: `python3 tool/bump_version.py X.Y.Z` (cambia le versioni
+e il `ref:` con cui il pacchetto Flutter chiama il nucleo), una voce in
+`CHANGELOG.md`, commit, tag `vX.Y.Z`, push. **Il tag va creato dopo il commit
+che cambia `ref:`**, e mai spostato.
 
 Il repository può essere **pubblico** (consigliato: la CI delle app lo scarica
 senza segreti) o **privato** (vedi §2).
@@ -31,12 +36,23 @@ dependencies:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/core
-      ref: v0.1.0
+      ref: v0.2.0
+  # solo dove c'è Flutter (l'app, non i pacchetti Dart puri):
+  shared_folders_flutter:
+    git:
+      url: https://github.com/giuliogratz/shared_folders_kit.git
+      path: packages/flutter
+      ref: v0.2.0
 ```
 
 Se l'app è divisa in più pacchetti (come Stuff), ogni pacchetto che importa il
 kit lo dichiara **con lo stesso `url`, `path` e `ref`**: se differiscono, pub
 non riesce a risolvere. Cambiare versione = cambiare `ref:` in tutti.
+
+Il pacchetto Flutter dichiara a sua volta il nucleo con lo stesso `git:` (e il
+`ref` della sua stessa versione): per questo i `ref` dell'app devono essere
+**uguali fra i due pacchetti del kit**. Se non lo sono, pub risponde «…from git
+at v0.2.0… and … at v0.3.0…, forbidden»: allinea i `ref`.
 
 `pubspec.lock`: in un'app va nel repository (così Fedora, Windows e CI usano lo
 stesso commit); nei pacchetti no.
@@ -99,8 +115,12 @@ dart pub get                             # (o flutter pub get)
 python3 tool/use_local_kit.py --off      # torna al tag di GitHub
 ```
 
-Quando la modifica al kit è pronta: commit nel kit, tag nuovo (`v0.1.1`),
-`ref:` aggiornato nell'app.
+Lo script scrive l'override del pacchetto Flutter **solo** nei pubspec che usano
+Flutter (pub tratta ogni override come una dipendenza, e un pacchetto Dart puro
+non saprebbe risolvere quello Flutter).
+
+Quando la modifica al kit è pronta: commit nel kit, `tool/bump_version.py`, tag
+nuovo (`v0.2.1`), `ref:` aggiornato nell'app.
 
 ## 4. Il layout
 
@@ -131,6 +151,11 @@ Nei pacchetti con più tipi di documento (come Stuff) conviene esporre il layout
 come `static final` accanto al resto delle regole sui nomi (`Documents.layout`).
 
 ## 5. Controllare e aprire la cartella
+
+> **Dal kit 0.2.0 tutta la sequenza di questa pagina (§5–§8) è già scritta**
+> in `FolderSession` (nucleo, puro Dart) e, con le schermate, in
+> `SharedFolderController` (§10). Questi paragrafi restano come spiegazione dei
+> pezzi e per chi vuole usarli a mano; chi parte da zero può saltare al §10.
 
 Si segue la sequenza di [PLAYBOOK.md §R7](PLAYBOOK.md). Lo scheletro:
 
@@ -216,7 +241,42 @@ Compito dell'app, non del kit. L'ordine che evita guai:
 4. Tieni i vecchi dati finché l'utente non conferma; mai cancellarli in
    automatico.
 
-## 10. Lista di controllo
+## 10. Il pacchetto Flutter (schermate e Android)
+
+Dopo i passi 1–8 (che valgono anche senza Flutter): la parte che l'utente vede.
+Esempio completo e controllato: [`packages/flutter/example/main.dart`](../packages/flutter/example/main.dart).
+Guida del pacchetto: [`packages/flutter/README.md`](../packages/flutter/README.md).
+
+1. **Dipendenza** `shared_folders_flutter` (§1), con lo stesso `ref` del nucleo.
+2. **Lanciatore**: copia `templates/tool/shared_folders_android_setup.py` in
+   `tool/`; `flutter pub get`; `python3 tool/shared_folders_android_setup.py`
+   (`--check` per verificare). Va rilanciato dopo aver rigenerato `android/` e
+   dopo ogni cambio di versione del kit. Se `MainActivity` è già
+   personalizzato lo script prova ad aggiungere una riga; se non ci riesce (o
+   è in Java) dice cosa scrivere a mano e esce con codice 2.
+3. **Il controller**: `SharedFolderController.create(...)` con il tuo layout,
+   `BackupService`, il file segnaposto (`markerFile`) e i `markers` (percorsi che
+   dimostrano che la cartella è inizializzata: **una cartella già vista e senza
+   nessuno di questi viene giudicata svuotata**), `read` (legge i file e
+   restituisce il modo di applicarli: la sessione scarta le letture
+   superate), `hasData` e `onCleared`. Poi `await folder.start()`.
+4. **`SharedFolders`** sopra `MaterialApp` (testi, icone, colori): serve perché
+   i dialoghi vedano la stessa configurazione.
+5. **La pagina giusta**: `folder.unreachable` → `UnreachablePage(host: folder)`;
+   nessuna cartella scelta → la tua pagina di primo avvio (`StorageAccessCard` +
+   `suggestedDataDir()` + `chooseDataDir`); altrimenti l'app. Una cartella *vuota
+   ma raggiungibile* è un'app nuova: la tua procedura iniziale, con `RestoreCard`
+   per chi ha già un backup.
+6. **Impostazioni**: `BackupSettingsCard(host: folder)` e
+   `showChangeFolderDialog(context, folder)`.
+7. **Provalo su un telefono vero** (permesso "tutti i file", scegli cartella,
+   scollega e ricollega la cartella, backup e ripristino): è la parte che non
+   ho potuto verificare (vedi il README del pacchetto).
+
+Un'app che ha già un proprio controller (come Stuff) non deve passare dalla
+`FolderSession`: basta che dichiari `implements FolderHost` con i suoi membri.
+
+## 11. Lista di controllo
 
 - [ ] Ogni scrittura nella cartella passa da `AtomicFile`.
 - [ ] `FolderProbe` prima di ogni apertura **e** di ogni rilettura; stato "non
@@ -228,5 +288,5 @@ Compito dell'app, non del kit. L'ordine che evita guai:
       con backup di sicurezza prima.
 - [ ] Ripristino raggiungibile da "cartella vuota" e "non raggiungibile".
 - [ ] File di conflitto segnalati all'utente.
-- [ ] Su Android: percorsi reali, permesso "tutti i file" gestito.
+- [ ] Su Android: percorsi reali, permesso "tutti i file" gestito (`StorageAccessCard`, script di installazione eseguito: `--check` dice "installato").
 - [ ] `dart analyze` e test dell'app puliti **dopo** aver cambiato `ref:`.

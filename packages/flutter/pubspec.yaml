@@ -1,0 +1,26 @@
+name: shared_folders_flutter
+description: >-
+  Interfaccia Flutter per app che tengono i dati in una cartella di file
+  sincronizzata (Syncthing): ponte Android per l'accesso ai file, selettore di
+  cartelle, schede di backup e ripristino, pagina "cartella non raggiungibile".
+version: 0.2.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+  flutter: ">=3.29.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Lo stesso `git:` (url, path, ref) che dichiara l'app: pub non accetta due
+  # descrizioni diverse dello stesso pacchetto, e un `path: ../core` qui
+  # verrebbe letto come "questo commit" e andrebbe in conflitto con il `ref:`
+  # dell'app. Il `ref` si cambia con `python3 tool/bump_version.py`; per
+  # sviluppare sul kit senza pubblicare, `tool/check.sh` scrive un
+  # `pubspec_overrides.yaml` che punta a `../core`.
+  shared_folders_core:
+    git:
+      url: https://github.com/giuliogratz/shared_folders_kit.git
+      path: packages/core
+      ref: v0.2.0

@@ -17,9 +17,9 @@ usa senza ricopiarle (e senza ripetere gli stessi errori).
 
 | Tappa | Contenuto | Stato |
 |---|---|---|
-| 1 | `packages/core` — Dart puro, nessuna dipendenza, nessun Flutter | ✅ pronta: 88 test, analisi e formato puliti |
-| 2 | `packages/flutter` — ponte Android (Kotlin), scelta della cartella, permesso "tutti i file", pagine "cartella vuota / non raggiungibile / ripristina da backup", impostazioni dei backup | ⬜ da fare |
-| 3 | modelli per workflow di release, firma Android, icone; guide per ogni app | ⬜ da fare |
+| 1 | `packages/core` — Dart puro, nessuna dipendenza, nessun Flutter | ✅ 125 test (con la tappa 2), analisi e formato puliti |
+| 2 | `packages/flutter` — ponte Android (Kotlin), scelta della cartella, permesso "tutti i file", pagina "cartella non raggiungibile", ripristino da backup, impostazioni dei backup; in `core`: `FolderSession` (tutta la logica della cartella) | ⚠️ scritta e analizzata, **mai eseguita su un telefono** (vedi [README](packages/flutter/README.md)); 22 prove Python sullo script Android |
+| 3 | modelli per workflow di release, firma Android, icone, pacchetto Linux (`tool/scaffold_app.py` li installa in un'app); guide di rilascio e promemoria per Fermento e Granaio | ⚠️ script provati su progetti finti; **i workflow non sono mai partiti su GitHub per le nuove app** |
 
 ## Cosa c'è in `packages/core`
 
@@ -34,7 +34,20 @@ usa senza ricopiarle (e senza ripetere gli stessi errori).
 | `BackupService` | Backup zip a rotazione, fuori dalla cartella dati; non salva mai una cartella vuota; ripristino che salta voci pericolose o rotte. |
 | `ZipReader` / `ZipWriter` / `Crc32` | Lo zip, scritto a mano (nessuna dipendenza), verificato con `unzip` e Python `zipfile`. |
 | `PathTools` | Espandere `~`, percorsi assoluti, "è dentro a?" (Windows non distingue le maiuscole). |
-| `DeviceDirs` | Dove tenere i backup e dove salvare le esportazioni su Linux, Windows e Android. |
+| `DeviceDirs` | Dove tenere i backup, le esportazioni, le preferenze e la cartella dati proposta su Linux, Windows e Android. |
+| `FolderPrefs` | Le preferenze di questo dispositivo (cartella scelta, cartelle già viste, cartella e uso dei backup) in un file JSON **fuori** dalla cartella sincronizzata; conserva le chiavi che non conosce. |
+| `FolderSession` | **Tutta la logica della cartella dei dati**, senza interfaccia: apre dopo il controllo, passa a "non raggiungibile" (e ci resta senza toccare niente) invece di trattare una cartella sparita come vuota, rilegge su cambiamento (osservatore + impronta + letture sovrapposte), backup automatico e a mano, ripristino con backup di sicurezza. L'app le passa solo *come leggere i dati*. |
+| `formatWhen`, `formatBytes` | "ieri alle 18:40", "1,4 MB". |
+
+## Cosa c'è in `packages/flutter`
+
+Le schermate e il ponte Android (dettagli e avvertenze nel
+[README del pacchetto](packages/flutter/README.md)): `SharedFolderController`
+(la sessione, osservabile), `UnreachablePage`, selettore di cartelle,
+`StorageAccessCard`, `BackupSettingsCard`, `RestoreCard`, testi/icone/colori
+configurabili con `SharedFolders`; `SharedFoldersPlugin.kt` e lo script
+`tool/android_setup.py` che lo installa nel progetto Android dell'app.
+Esempio completo: [`packages/flutter/example/main.dart`](packages/flutter/example/main.dart).
 
 ## In dieci righe
 
@@ -61,7 +74,9 @@ osservatore, impronta, backup, perdita dei dati, ripristino) è in
 ## Come si usa in un'app
 
 Una dipendenza `git:` fissata a un tag. La guida passo passo, con il caso del
-repository privato e della CI, è in **[docs/INTEGRAZIONE.md](docs/INTEGRAZIONE.md)**.
+repository privato e della CI, è in **[docs/INTEGRAZIONE.md](docs/INTEGRAZIONE.md)**;
+il rilascio (workflow, chiave di firma, icone) in **[docs/RILASCIO.md](docs/RILASCIO.md)**;
+da dove cominciare per Fermento e Granaio in **[docs/FERMENTO_GRANAIO.md](docs/FERMENTO_GRANAIO.md)**.
 Le regole e i perché — da leggere prima di scrivere codice che tocca la
 cartella — sono in **[docs/PLAYBOOK.md](docs/PLAYBOOK.md)**.
 
@@ -71,22 +86,32 @@ dependencies:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/core
-      ref: v0.1.0
+      ref: v0.2.0
+  shared_folders_flutter:   # solo dove c'è Flutter; stesso ref del nucleo
+    git:
+      url: https://github.com/giuliogratz/shared_folders_kit.git
+      path: packages/flutter
+      ref: v0.2.0
 ```
 
 ## Sviluppo
 
 ```bash
-bash tool/check.sh          # Linux / macOS: formato, analisi, test
+bash tool/check.sh          # Linux / macOS: formato, analisi, test (+ prove Python)
 .\tool\check.ps1            # Windows (PowerShell)
 cd packages/core && dart run example/notes_demo.dart
+python3 tool/bump_version.py 0.3.0   # cambia versione e ref in un colpo
+python3 tool/scaffold_app.py ../fermento --app-id io.github.giuliogratz.fermento   # strumenti di rilascio in un'app
 ```
 
-Il codice è puro Dart: i test girano con `dart test`, senza Flutter né
-emulatori. La CI li esegue su Linux e su Windows.
+Il nucleo è puro Dart: i test girano con `dart test`, senza Flutter né
+emulatori. La CI li esegue su Linux e su Windows; il pacchetto Flutter si
+analizza con `flutter analyze` in un job a parte (finora informativo: non è
+mai stato eseguito da chi l'ha scritto). `check.sh` salta il pacchetto Flutter
+se `flutter` non è nel PATH e lo dice.
 
 **Versioni**: tag `vX.Y.Z` (vedi [CHANGELOG.md](CHANGELOG.md)). Finché siamo
-sotto la 1.0, una versione "minore" (0.2) può cambiare le API: ogni app decide
+sotto la 1.0, una versione "minore" (0.3) può cambiare le API: ogni app decide
 quando passare al tag nuovo cambiando `ref:`. Mai riscrivere un tag già usato.
 
 **Regola per le modifiche**: se una regola vale per una sola app, resta nell'app.

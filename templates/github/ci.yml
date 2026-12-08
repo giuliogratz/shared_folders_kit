@@ -1,0 +1,44 @@
+name: Controlli
+
+# Analisi e test dell'app a ogni push e pull request.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  # Versione di Flutter usata per le build: tienila uguale a quella con cui sviluppi
+  # (`flutter --version`).
+  FLUTTER_VERSION: "@@FLUTTER_VERSION@@"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      # Token di sola lettura sul repository del kit (vedi docs/RILASCIO.md del kit).
+      # Se il repository del kit è pubblico non serve: lascia il secret vuoto.
+      KIT_TOKEN: ${{ secrets.KIT_TOKEN }}
+    defaults:
+      run:
+        working-directory: @@APP_DIR@@
+    steps:
+      - uses: actions/checkout@v4
+      - name: Accesso al kit condiviso (serve solo se il suo repository è privato)
+        if: ${{ env.KIT_TOKEN != '' }}
+        shell: bash
+        run: |
+          git config --global \
+            url."https://x-access-token:${KIT_TOKEN}@github.com/@@KIT_REPO@@".insteadOf \
+            "https://github.com/@@KIT_REPO@@"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Dipendenze
+        run: flutter pub get
+      - name: Analisi
+        run: flutter analyze
+      - name: Test
+        run: |
+          if [ -d test ]; then flutter test; else echo "Nessuna cartella test: niente da eseguire."; fi

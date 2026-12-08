@@ -22,7 +22,7 @@ from pathlib import Path
 
 MARK = "# creato da tool/use_local_kit.py"
 ROOT = Path(__file__).resolve().parent.parent
-KIT_PACKAGES = ["shared_folders_core"]  # tappa 2: + shared_folders_flutter
+KIT_PACKAGES = ["shared_folders_core", "shared_folders_flutter"]
 
 
 def pubspecs():
@@ -79,15 +79,22 @@ def main(argv):
         print(f"Non trovo il kit in {kit} (manca packages/core/pubspec.yaml).")
         print("Indica il percorso:  python3 tool/use_local_kit.py /percorso/kit")
         return 1
-    lines = [f"{MARK}: usa il kit locale. Per toglierlo: --off", "dependency_overrides:"]
-    for name, folder in (("shared_folders_core", "core"),):
-        lines += [f"  {name}:", f"    path: {(packages / folder).resolve().as_posix()}"]
-    body = "\n".join(lines) + "\n"
-    for t in targets:
+    for pubspec in affected():
+        t = pubspec.parent / "pubspec_overrides.yaml"
         if t.exists() and not t.read_text(encoding="utf-8").startswith(MARK):
             print("saltato ", t.relative_to(ROOT), "(esiste già, non è mio)")
             continue
-        t.write_text(body, encoding="utf-8")
+        # pub tratta ogni override come una dipendenza: il pacchetto Flutter
+        # va indicato solo dove c'è Flutter (un pacchetto Dart puro non si
+        # risolverebbe più). Il pacchetto Flutter esiste dal kit 0.2.0.
+        flutter_ok = "sdk: flutter" in pubspec.read_text(encoding="utf-8")
+        lines = [f"{MARK}: usa il kit locale. Per toglierlo: --off", "dependency_overrides:"]
+        for name, folder in (("shared_folders_core", "core"), ("shared_folders_flutter", "flutter")):
+            if name == "shared_folders_flutter" and not flutter_ok:
+                continue
+            if (packages / folder / "pubspec.yaml").exists():
+                lines += [f"  {name}:", f"    path: {(packages / folder).resolve().as_posix()}"]
+        t.write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("scritto ", t.relative_to(ROOT))
     print(f"\nKit locale: {kit.resolve()}")
     print("Ora: dart pub get (nei pacchetti) e flutter pub get (nell'app).")

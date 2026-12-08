@@ -2,11 +2,15 @@ name: Controlli
 
 # Formato, analisi e test del nucleo a ogni push e pull request, su Linux e
 # su Windows (le scritture atomiche, i percorsi e l'osservazione delle cartelle
-# si comportano in modo diverso nei due sistemi).
+# si comportano in modo diverso nei due sistemi), più il pacchetto Flutter.
 on:
   push:
     branches: [main]
   pull_request:
+
+env:
+  # Versione di Flutter: la stessa delle app (`flutter --version`).
+  FLUTTER_VERSION: "3.47.5"
 
 jobs:
   linux:
@@ -31,4 +35,20 @@ jobs:
           sdk: stable
       - name: Formato, analisi, test
         shell: bash
+        run: bash tool/check.sh
+
+  flutter:
+    runs-on: ubuntu-latest
+    # Il pacchetto Flutter (e le sue prove) non è mai stato eseguito da chi
+    # l'ha scritto: finché non diventa verde la prima volta, un errore qui è
+    # un'informazione, non un blocco.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Formato, analisi, test (compreso il pacchetto Flutter)
         run: bash tool/check.sh

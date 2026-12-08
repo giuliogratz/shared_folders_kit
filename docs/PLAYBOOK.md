@@ -146,10 +146,12 @@ Due trappole di ricarica, entrambe capitate in Stuff:
   il permesso l'app non può leggere la cartella: l'app deve dirlo chiaramente e
   offrire il pulsante che apre le impostazioni (in Stuff, la scheda di accesso ai
   file della scelta cartella).
-- Nell'app **niente plugin**: Stuff ha un piccolo strato Kotlin scritto a mano
+- Nell'app **niente plugin di terzi**: un piccolo strato Kotlin scritto a mano
   (un `MethodChannel`), copiato nel progetto da uno script, perché la cartella
-  `android/` si genera con `flutter create` e non è nel repository. (La tappa 2 del
-  kit lo parametrizza per nome di pacchetto.)
+  `android/` si genera con `flutter create` e non è nel repository. Per le app
+  del kit è `shared_folders_flutter` (`SharedFoldersPlugin.kt` +
+  `tool/android_setup.py`, parametrizzato dal `namespace` dell'app); Stuff ha
+  ancora il suo, con più funzioni (promemoria, condivisione).
 - *(Non verificato da me)* Android non è mai stato compilato né provato nel mio
   ambiente: ogni cosa su Android è stata provata solo dall'autore su un telefono.
 

@@ -60,6 +60,47 @@ void main() {
     );
   });
 
+  group('prefsFile e cartella dati proposta', () {
+    test('Linux', () {
+      final d = DeviceDirs(
+        appName: 'Stuff',
+        os: DeviceOs.linux,
+        environment: const {'HOME': '/home/anna'},
+      );
+      expect(d.prefsFile(), '/home/anna/.config/stuff/prefs.json');
+      expect(d.suggestedDataDir(), '/home/anna/Stuff');
+      final x = DeviceDirs(
+        appName: 'Stuff',
+        os: DeviceOs.linux,
+        environment: const {'HOME': '/h', 'XDG_CONFIG_HOME': '/cfg'},
+      );
+      expect(x.prefsFile(), '/cfg/stuff/prefs.json');
+    });
+
+    test('Windows', () {
+      final d = DeviceDirs(
+        appName: 'Granaio',
+        os: DeviceOs.windows,
+        environment: const {
+          'APPDATA': r'C:\Users\anna\AppData\Roaming',
+          'USERPROFILE': r'C:\Users\anna',
+        },
+      );
+      expect(
+          d.prefsFile(), r'C:\Users\anna\AppData\Roaming\Granaio\prefs.json');
+      expect(d.suggestedDataDir(), r'C:\Users\anna\Granaio');
+    });
+
+    test('Android: cartella privata dell\'app e memoria del telefono', () {
+      final d = DeviceDirs(appName: 'Fermento', os: DeviceOs.android);
+      expect(d.prefsFile(androidFilesDir: '/data/user/0/x/files'),
+          '/data/user/0/x/files/prefs.json');
+      expect(d.suggestedDataDir(), '/storage/emulated/0/Fermento');
+      expect(d.suggestedDataDir(androidRoot: '/storage/1234-ABCD'),
+          '/storage/1234-ABCD/Fermento');
+    });
+  });
+
   group('exportDir', () {
     test('Android e Windows', () async {
       final a = DeviceDirs(appName: 'Stuff', os: DeviceOs.android);
