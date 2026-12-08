@@ -1,0 +1,34 @@
+name: Controlli
+
+# Formato, analisi e test del nucleo a ogni push e pull request, su Linux e
+# su Windows (le scritture atomiche, i percorsi e l'osservazione delle cartelle
+# si comportano in modo diverso nei due sistemi).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Formato, analisi, test
+        run: bash tool/check.sh
+
+  windows:
+    runs-on: windows-latest
+    # Finché non ho potuto provarlo su Windows, un errore qui è
+    # un'informazione, non un blocco: guardalo e correggi il test o il codice.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Formato, analisi, test
+        shell: bash
+        run: bash tool/check.sh

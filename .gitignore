@@ -1,0 +1,22 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+pubspec_overrides.yaml
+pubspec.lock
+
+# Editor
+.idea/
+*.iml
+.vscode/
+
+# Varie
+*.log
+.DS_Store
+Thumbs.db
+
+# Chiavi di firma Android: MAI nel repository
+**/key.properties
+**/github-secrets.txt
+*.jks
+*.keystore

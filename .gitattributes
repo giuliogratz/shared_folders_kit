@@ -1,0 +1,13 @@
+# Fine riga LF ovunque (Fedora e Windows lavorano sugli stessi file);
+# solo gli script di Windows restano CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binari
+*.ttf binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.jar binary
+*.zip binary
