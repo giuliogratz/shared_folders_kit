@@ -510,4 +510,77 @@ void main() {
       },
     );
   });
+
+  group('archivi qualunque (scelti dall\'utente)', () {
+    test('BackupInfo.ofFile: dimensione e data di modifica del file', () async {
+      await withEnv((env) async {
+        final f = put(env.root, 'Documenti/vecchio-backup.zip', 'contenuto');
+        final when = DateTime.utc(2026, 5, 6, 7, 8, 9);
+        f.setLastModifiedSync(when);
+        final info = await BackupInfo.ofFile(f);
+        expect(info.file.path, f.path);
+        expect(info.size, 'contenuto'.length);
+        expect(info.createdAt, when);
+        expect(info.createdAt.isUtc, isTrue);
+      });
+    });
+
+    test('BackupInfo.ofFile: un file che non c\'è, o una cartella, lancia',
+        () async {
+      await withEnv((env) async {
+        var failures = 0;
+        for (final bad in [
+          File('${env.root.path}/non-c-e.zip'),
+          File(env.data.path), // una cartella
+        ]) {
+          try {
+            await BackupInfo.ofFile(bad);
+          } on FileSystemException {
+            failures++;
+          }
+        }
+        expect(failures, 2);
+      });
+    });
+
+    test('countRestorable: conta solo i documenti dell\'app', () async {
+      await withEnv((env) async {
+        seed(env.data);
+        final zip = await make(env, 1);
+        expect(await service.countRestorable(zip), 4);
+
+        final w = ZipWriter()
+          ..add('notes/a.md', utf8.encode('x'))
+          ..add('foto/gatto.jpg', [1, 2, 3])
+          ..add('xx/evil.md', utf8.encode('x')) // diventerà ../evil.md
+          ..add('notes/b.txt', utf8.encode('x'));
+        final mixed = File('${env.root.path}/misto.zip')
+          ..writeAsBytesSync(patch(w.finish(), 'xx/evil.md', '../evil.md'));
+        expect(await service.countRestorable(mixed), 1);
+      });
+    });
+
+    test('countRestorable: zero se è lo zip di un\'altra cosa', () async {
+      await withEnv((env) async {
+        final w = ZipWriter()..add('foto/gatto.jpg', [1, 2, 3]);
+        final other = File('${env.root.path}/altro.zip')
+          ..writeAsBytesSync(w.finish());
+        expect(await service.countRestorable(other), 0);
+      });
+    });
+
+    test('countRestorable: un file che non è uno zip lancia FormatException',
+        () async {
+      await withEnv((env) async {
+        final f = put(env.root, 'testo.zip', 'non sono uno zip');
+        var failed = false;
+        try {
+          await service.countRestorable(f);
+        } on FormatException {
+          failed = true;
+        }
+        expect(failed, isTrue);
+      });
+    });
+  });
 }

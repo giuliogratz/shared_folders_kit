@@ -8,7 +8,9 @@ import 'folder_prefs.dart';
 import 'folder_probe.dart';
 import 'folder_signature.dart';
 import 'folder_watcher.dart';
+import 'messages.dart';
 import 'path_tools.dart';
+import 'stignore.dart';
 
 /// Come l'app legge i suoi dati dalla cartella.
 ///
@@ -24,38 +26,6 @@ import 'path_tools.dart';
 /// },
 /// ```
 typedef FolderReader = Future<void Function()> Function(Directory dir);
-
-/// I testi (in italiano) che la sessione mostra o restituisce. Si può
-/// estendere la classe per cambiarli.
-class FolderMessages {
-  const FolderMessages({this.appName = 'l\'app'});
-
-  /// Il nome dell'app nelle frasi ("…i dati di Stuff").
-  final String appName;
-
-  String get missing => 'La cartella non esiste.';
-  String get lostData =>
-      'La cartella esiste ma non contiene più i dati di $appName: è vuota.';
-  String unreadable(String? detail) =>
-      'Impossibile leggere la cartella (${detail ?? 'errore sconosciuto'}).';
-  String notReachable(String problem) => 'Cartella non raggiungibile: $problem';
-  String cannotUse(Object e) => 'Impossibile usare la cartella: $e';
-  String cannotCreate(Object e) => 'Impossibile creare la cartella: $e';
-  String cannotOpen(Object e) => 'Impossibile aprire la cartella: $e';
-  String readError(Object e) => 'Errore nel leggere i dati: $e';
-  String get backupDirInside =>
-      'La cartella dei backup deve stare fuori da quella dei dati '
-      '(altrimenti Syncthing copierebbe i backup su tutti i dispositivi).';
-  String cannotUseBackupDir(Object e) => 'Non riesco a usare la cartella: $e';
-  String get markerText => 'Cartella dei dati di $appName.\n';
-
-  String describe(FolderProbe p) => switch (p.status) {
-        FolderStatus.ok => '',
-        FolderStatus.missing => missing,
-        FolderStatus.lostData => lostData,
-        FolderStatus.unreadable => unreadable(p.detail),
-      };
-}
 
 /// Non si può fare un backup o un ripristino: la cartella non è disponibile.
 final class FolderUnavailableException implements Exception {
@@ -92,12 +62,14 @@ class FolderSession {
     this.messages = const FolderMessages(),
     this.androidRoot,
     this.ensureLayout,
+    this.stignoreLines,
     this.onChanged,
     this.onCleared,
     this.pollInterval = const Duration(seconds: 5),
     this.tickInterval = const Duration(minutes: 1),
     this.autoBackupMinAge = const Duration(hours: 20),
     this.autoBackupCheckEvery = const Duration(hours: 1),
+    this.watcherFactory,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -128,6 +100,12 @@ class FolderSession {
   /// [layout].
   final Future<void> Function(Directory root)? ensureLayout;
 
+  /// Righe da mettere in `.stignore` (oltre a quella dei file temporanei,
+  /// che c'è sempre). Con `null`, il valore predefinito, la sessione **non
+  /// tocca** `.stignore`; con una lista (anche vuota) lo crea all'apertura
+  /// della cartella se non c'è, e non lo sovrascrive mai. Vedi `StIgnore`.
+  final List<String>? stignoreLines;
+
   /// Chiamato a ogni cambiamento di stato.
   void Function()? onChanged;
 
@@ -139,6 +117,11 @@ class FolderSession {
   final Duration tickInterval;
   final Duration autoBackupMinAge;
   final Duration autoBackupCheckEvery;
+
+  /// Crea l'osservatore di cartelle. Serve solo ai test, per simularne i
+  /// guasti; di norma si lascia `null` (un `FolderWatcher` normale).
+  final FolderWatcher Function(Directory root, DataLayout layout)?
+      watcherFactory;
   final DateTime Function() _clock;
 
   // ---- stato --------------------------------------------------------------
@@ -162,6 +145,12 @@ class FolderSession {
 
   /// La cartella dei backup è quella predefinita del dispositivo?
   bool get backupDirIsDefault => prefs.backupDir == null;
+
+  /// Gli eventi del sistema arrivano (l'osservatore è attivo e in salute).
+  /// Quando è `false` non si perde niente: il controllo periodico vede
+  /// comunque ogni modifica, solo con qualche secondo di ritardo; e prova a
+  /// riavviare l'osservatore a ogni giro.
+  bool get isWatching => _watcher != null && !_watcher!.failed;
 
   Directory? _open; // la cartella aperta (null se chiusa o non raggiungibile)
   FolderWatcher? _watcher;
@@ -237,6 +226,12 @@ class FolderSession {
   /// [error] dice perché.
   Future<bool> chooseDataDir(String input) async {
     final path = PathTools.expand(input);
+    final badName = await PathTools.firstInvalidNewSegment(path);
+    if (badName != null) {
+      error = messages.invalidFolderName(badName);
+      _notify();
+      return false;
+    }
     // una cartella già usata e ora sparita non va ricreata da zero
     final problem = await _probe(path, explicit: true);
     if (problem != null) {
@@ -311,10 +306,20 @@ class FolderSession {
         return;
       }
     }
-    unreachableReason = null;
     final dir = Directory(path);
-    _open = dir;
+    // se non si riesce a creare la struttura (permessi) si lancia, con lo
+    // stato di prima intatto: chi chiama decide che cosa mostrare
     await _ensureLayout(dir);
+    final ignoreLines = stignoreLines;
+    if (ignoreLines != null) {
+      await StIgnore.ensure(
+        dir,
+        header: messages.stignoreHeader,
+        extraLines: ignoreLines,
+      );
+    }
+    unreachableReason = null;
+    _open = dir;
     try {
       final marker = File('$path/$markerFile');
       if (!await marker.exists()) {
@@ -327,15 +332,57 @@ class FolderSession {
     await _reload();
     // la cartella può essere sparita durante la lettura: nessun osservatore
     if (unreachable) return;
-    final w = FolderWatcher(dir, layout);
-    _watcher = w;
-    w.start();
-    _sub = w.changes.listen((_) async {
-      await _reload();
-      _notify();
-    });
+    if (!_startWatcher(dir)) {
+      // L'osservatore non parte: o la cartella è sparita proprio ora, o il
+      // sistema non ha più risorse per osservare. Nel primo caso si passa a
+      // "non raggiungibile"; nel secondo si va avanti con il solo controllo
+      // periodico, che basta (vedi isWatching).
+      final problem = await _probe(path);
+      if (problem != null) {
+        _enterUnreachable(problem);
+        return;
+      }
+    }
     loading = false;
     _notify();
+  }
+
+  /// Avvia l'osservatore delle modifiche. **Non lancia mai**: restituisce
+  /// `false` se non è partito (e allora non resta niente di avviato).
+  bool _startWatcher(Directory dir) {
+    final w = watcherFactory?.call(dir, layout) ?? FolderWatcher(dir, layout);
+    try {
+      w.start();
+    } on Object {
+      unawaited(w.stop());
+      return false;
+    }
+    _watcher = w;
+    _sub = w.changes.listen(
+      (_) async {
+        await _reload();
+        _notify();
+      },
+      // senza questo, un errore del sistema sarebbe un'eccezione non gestita
+      onError: (Object _) => _onWatcherFailed(w),
+    );
+    return true;
+  }
+
+  /// Il sistema ha interrotto l'osservazione (cartella cancellata o spostata,
+  /// disco scollegato, risorse esaurite). Si butta l'osservatore e si guarda
+  /// subito com'è la cartella: se non c'è più diventa "non raggiungibile"; se
+  /// c'è, lo stesso controllo la rilegge se serve e riavvia l'osservatore.
+  void _onWatcherFailed(FolderWatcher w) {
+    if (_disposed || !identical(w, _watcher)) return;
+    final sub = _sub;
+    _sub = null;
+    _watcher = null;
+    unawaited(() async {
+      await sub?.cancel();
+      await w.stop();
+    }());
+    unawaited(_checkChanges());
   }
 
   Future<void> _ensureLayout(Directory root) async {
@@ -413,12 +460,24 @@ class FolderSession {
     try {
       if (unreachable) {
         // appena la cartella torna (partizione montata) si riparte da soli
-        if (await _probe(path) == null) await _openDir(path);
+        if (await _probe(path) == null) {
+          try {
+            await _openDir(path);
+          } on Object catch (e) {
+            await _close();
+            final reason = messages.cannotUse(e);
+            // lo stesso guasto a ogni giro non deve riaccendere l'interfaccia
+            if (unreachableReason != reason) _enterUnreachable(reason);
+          }
+        }
         return;
       }
       final dir = _open;
       if (dir == null) return;
       if (!await _verifyReachable()) return;
+      // osservatore caduto o mai partito: si riprova, ma prima si è
+      // controllato che la cartella ci sia (partire la creerebbe)
+      if (_watcher == null) _startWatcher(dir);
       final sig = await FolderSignature.of(dir, layout);
       if (sig != _signature) {
         await _reload();
@@ -456,6 +515,10 @@ class FolderSession {
     final path = text.isEmpty ? null : PathTools.expand(text);
     final target =
         path ?? dirs.defaultBackupDir(androidRoot: await androidRoot?.call());
+    if (path != null) {
+      final badName = await PathTools.firstInvalidNewSegment(path);
+      if (badName != null) return messages.invalidFolderName(badName);
+    }
     final data = dataDir;
     if (data != null &&
         (PathTools.isInside(target, data) ||
@@ -502,6 +565,8 @@ class FolderSession {
   Future<RestoreResult> restoreBackup(BackupInfo b) async {
     final dir = _open;
     if (dir == null || unreachable) throw const FolderUnavailableException();
+    // un file sbagliato si scopre prima di toccare qualcosa
+    await _checkRestorable(b);
     // in una cartella vuota non c'è nulla da proteggere
     if (hasData()) await backupNow();
     final result = await backups.restore(b.file, dir);
@@ -510,12 +575,21 @@ class FolderSession {
     return result;
   }
 
+  /// Lancia `FormatException` se [b] non è uno ZIP leggibile e
+  /// [NothingToRestoreException] se non contiene documenti dell'app.
+  Future<void> _checkRestorable(BackupInfo b) async {
+    if (await backups.countRestorable(b.file) == 0) {
+      throw const NothingToRestoreException();
+    }
+  }
+
   /// Dalla pagina "cartella non raggiungibile": crea la cartella (se non c'è)
   /// e ci ripristina un backup. Niente backup di sicurezza: non c'è nulla da
   /// proteggere.
   Future<RestoreResult> restoreIntoNewFolder(BackupInfo b) async {
     final path = prefs.dataDir;
     if (path == null) throw StateError('Nessuna cartella dei dati scelta');
+    await _checkRestorable(b);
     await Directory(path).create(recursive: true);
     final result = await backups.restore(b.file, Directory(path));
     loading = true;

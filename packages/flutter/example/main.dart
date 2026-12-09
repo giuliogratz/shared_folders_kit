@@ -42,6 +42,12 @@ Future<void> main() async {
     },
     // la cartella è sparita: l'app dimentica ciò che teneva in memoria
     onCleared: () => notes.value = [],
+    // Facoltativo: crea `.stignore` (solo se manca) con la riga dei file
+    // temporanei delle scritture atomiche più queste. Senza, non lo tocca.
+    stignoreLines: const [],
+    // Facoltativo: i testi della sessione in inglese (le schermate hanno la
+    // loro lingua in SharedFoldersConfig: vanno scelte insieme).
+    // language: KitLanguage.english,
   );
   await folder.start();
   runApp(NotesApp(folder));
@@ -56,6 +62,20 @@ class NotesApp extends StatelessWidget {
   Widget build(BuildContext context) {
     // SharedFolders va sopra MaterialApp, così lo vedono anche i dialoghi
     return SharedFolders(
+      // Per le schermate in inglese: SharedFoldersConfig.english(appName: …).
+      //
+      // Per scegliere cartelle e file con il selettore del sistema (sempre
+      // dall'app, con `file_selector`, che il kit non importa):
+      //
+      //   pickFolder: (context, {start}) =>
+      //       getDirectoryPath(initialDirectory: start),
+      //   pickBackupFile: (context, {start}) async {
+      //     final f = await openFile(
+      //       initialDirectory: start,
+      //       acceptedTypeGroups: [XTypeGroup(label: 'zip', extensions: ['zip'])],
+      //     );
+      //     return f == null ? null : File(f.path);
+      //   },
       config: const SharedFoldersConfig(
         strings: SharedFoldersStrings(appName: 'Appunti'),
       ),

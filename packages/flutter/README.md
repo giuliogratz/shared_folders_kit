@@ -21,10 +21,11 @@ terzi**.
 | `showChangeFolderDialog` | Cambio della cartella dei dati (con "Sfoglia" su Android). |
 | `pickFolder` / `FolderPickerPage` | Selettore di cartelle che lavora su **percorsi veri** (Android non ne offre uno). |
 | `StorageAccessCard` | Su Android: spiega il permesso "Accesso a tutti i file" e porta alle impostazioni; sparisce da sola. |
-| `BackupSettingsCard` | Impostazioni → Backup: cartella, backup automatico, "fai un backup ora", ripristino. |
-| `RestoreCard` | "Hai già dei dati?": ripristino da backup nelle pagine di cartella vuota o non raggiungibile. |
+| `BackupSettingsCard` | Impostazioni → Backup: cartella, backup automatico, "fai un backup ora", ripristino, e (con `pickBackupFile`) «Ripristina da un file…». |
+| `RestoreCard` | "Hai già dei dati?": ripristino da backup nelle pagine di cartella vuota o non raggiungibile, e (con `pickBackupFile`) da un file. |
 | `chooseBackup`, `confirmRestore`, `changeBackupDirDialog` | I dialoghi, se serve usarli a parte. |
-| `SharedFolders` + `SharedFoldersConfig` | Testi (italiano), icone (Material) e colori **che l'app può cambiare**; senza niente valgono i default. |
+| `SharedFolders` + `SharedFoldersConfig` | Testi (italiano o inglese), icone (Material) e colori **che l'app può cambiare**; senza niente valgono i default. Due ganci facoltativi, `pickFolder` e `pickBackupFile`, per usare il selettore di sistema dell'app (vedi sotto). |
+| `SharedFoldersStrings` / `SharedFoldersStringsEn` | I testi delle schermate, in italiano e in inglese (stesse frasi, stesse firme: la versione inglese *implementa* l'italiana, quindi non compila se ne manca una). |
 | `SharedFoldersAndroid` | Il ponte verso Android: `filesDir`, `storageRoot`, `hasAllFilesAccess`, `requestAllFilesAccess`. |
 | `android/SharedFoldersPlugin.kt.tmpl` | Il lato Kotlin del ponte. |
 | `tool/android_setup.py` | Lo installa nell'app: Kotlin, registrazione in `MainActivity`, permessi nel manifest. |
@@ -41,9 +42,9 @@ possono indicare in `SharedFoldersConfig`.
    ```yaml
    dependencies:
      shared_folders_core:
-       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/core, ref: v0.2.0}
+       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/core, ref: v0.3.0}
      shared_folders_flutter:
-       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/flutter, ref: v0.2.0}
+       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/flutter, ref: v0.3.0}
    ```
 
 2. **Strato Android** (una volta per app, e dopo aver rigenerato `android/`):
@@ -80,6 +81,33 @@ possono indicare in `SharedFoldersConfig`.
   (fino ad Android 10) e `requestLegacyExternalStorage`, fra commenti
   `shared-folders:begin/end`; un permesso già dichiarato non si duplica.
 
+## Selettori del sistema (facoltativi)
+
+Il kit non importa `file_selector` (né altro): se l'app lo usa lo passa.
+
+```dart
+SharedFoldersConfig(
+  pickFolder: (context, {start}) => getDirectoryPath(initialDirectory: start),
+  pickBackupFile: (context, {start}) async {
+    final f = await openFile(
+      initialDirectory: start,
+      acceptedTypeGroups: [const XTypeGroup(label: 'zip', extensions: ['zip'])],
+    );
+    return f == null ? null : File(f.path);
+  },
+)
+```
+
+- **`pickFolder`**: «Sfoglia» compare su tutte le piattaforme (senza, solo su
+  Android) e sostituisce il selettore interno. Vale per la cartella dei dati e
+  per quella dei backup.
+- **`pickBackupFile`**: «Ripristina da un file…» in `BackupSettingsCard` e
+  `RestoreCard`. Lo zip può stare ovunque; il ripristino è quello normale (stessa
+  conferma, backup di sicurezza dello stato attuale, solo i documenti del layout
+  e voci sicure). Un file che non è uno zip, o che non contiene dati dell'app,
+  viene rifiutato **prima** di toccare qualcosa.
+- Senza i ganci non cambia niente.
+
 ## Cosa non è verificato
 
 Dichiarato, perché non ho potuto eseguirlo:
@@ -96,22 +124,46 @@ Dichiarato, perché non ho potuto eseguirlo:
   versione di Android: vanno provati su un telefono vero.
 - Su **Windows e Linux** il pacchetto non ha parti native: vale ciò che si
   è provato nel nucleo.
-- La CI del kit esegue `flutter analyze` sul pacchetto, ma non ci sono prove
-  di widget (non ho potuto eseguirle, e un test scritto senza poterlo
-  eseguire dà falsa sicurezza).
+- **I pulsanti nuovi** («Ripristina da un file…», «Sfoglia» con il gancio
+  dell'app, il controllo del nome in «Nuova cartella» e nei dialoghi) sono
+  stati analizzati contro i sorgenti di Flutter, ma **mai mostrati né toccati**.
+  Il codice delle schermate che li usa è lo stesso che c'era, con una chiamata in
+  più.
+- La CI del kit esegue `flutter analyze` sul pacchetto e `flutter test` su
+  `test/strings_test.dart` (i testi: italiano/inglese, senza interfaccia; provato
+  qui con `dart test` e un finto `flutter_test`). Non ci sono prove di widget:
+  non ho potuto eseguirle, e un test scritto senza poterlo eseguire dà falsa
+  sicurezza.
 
 ## Se serve cambiare lingua o testi
 
+L'italiano è la lingua predefinita. L'inglese è già pronto:
+
 ```dart
-class Inglese extends SharedFoldersStrings {
-  const Inglese({super.appName});
+SharedFolders(
+  config: SharedFoldersConfig.english(appName: 'Notes'),
+  child: MaterialApp(...),
+)
+// e per i testi della sessione:
+SharedFolderController.create(language: KitLanguage.english, appName: 'Notes', …)
+```
+
+Per cambiare una sola frase si estende la lingua di partenza:
+
+```dart
+class MieiTesti extends SharedFoldersStringsEn {
+  const MieiTesti({super.appName});
   @override
-  String get cancel => 'Cancel';
-  // … gli altri getter e metodi
+  String get cancel => 'Never mind';
 }
 
 SharedFolders(
-  config: SharedFoldersConfig(strings: const Inglese(appName: 'Notes')),
+  config: SharedFoldersConfig(strings: const MieiTesti(appName: 'Notes')),
   child: MaterialApp(...),
 )
 ```
+
+Per un'altra lingua si **implementa** `SharedFoldersStrings` (come fa
+`SharedFoldersStringsEn`): il compilatore elenca le frasi che mancano. Gli errori
+del nucleo (`NothingToBackupException`…) hanno il testo in italiano: le schermate
+li traducono in `explain`, che si ridefinisce con le altre frasi.

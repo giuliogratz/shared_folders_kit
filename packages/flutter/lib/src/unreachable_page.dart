@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:shared_folders_core/shared_folders_core.dart';
+
 import 'backup_ui.dart';
 import 'config.dart';
 import 'folder_host.dart';
@@ -39,12 +41,12 @@ Future<void> showChangeFolderDialog(
               autofocus: !cfg.android.available,
               decoration: InputDecoration(
                 labelText: s.newDataFolderLabel,
-                suffixIcon: cfg.android.available
+                suffixIcon: cfg.canBrowse
                     ? IconButton(
                         tooltip: s.browse,
                         icon: Icon(cfg.icons.folderOpen),
                         onPressed: () async {
-                          final picked = await pickFolder(
+                          final picked = await chooseFolder(
                             ctx,
                             start: path.text,
                           );
@@ -71,6 +73,17 @@ Future<void> showChangeFolderDialog(
   );
   final text = path.text.trim();
   if (go != true || text.isEmpty) return;
+  // un nome nuovo non valido si rifiuta qui, prima di arrivare all'app (che
+  // potrebbe non controllarlo)
+  final badName = await PathTools.firstInvalidNewSegment(
+    PathTools.expand(text),
+  );
+  if (badName != null) {
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(s.invalidFolderName(badName))));
+    return;
+  }
   final ok = await host.chooseDataDir(text);
   if (!ok) {
     messenger

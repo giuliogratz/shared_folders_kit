@@ -91,6 +91,20 @@ void main() {
       expect(d.suggestedDataDir(), r'C:\Users\anna\Granaio');
     });
 
+    test('Windows: il profilo, non Documenti (che OneDrive può spostare)', () {
+      final d = DeviceDirs(
+        appName: 'Granaio',
+        os: DeviceOs.windows,
+        environment: const {
+          'USERPROFILE': r'C:\Users\anna',
+          'OneDrive': r'C:\Users\anna\OneDrive',
+        },
+      );
+      expect(d.suggestedDataDir(), r'C:\Users\anna\Granaio');
+      expect(d.suggestedDataDir().contains('OneDrive'), isFalse);
+      expect(d.suggestedDataDir().contains('Documen'), isFalse);
+    });
+
     test('Android: cartella privata dell\'app e memoria del telefono', () {
       final d = DeviceDirs(appName: 'Fermento', os: DeviceOs.android);
       expect(d.prefsFile(androidFilesDir: '/data/user/0/x/files'),
@@ -102,15 +116,62 @@ void main() {
   });
 
   group('exportDir', () {
-    test('Android e Windows', () async {
+    test('Android', () async {
       final a = DeviceDirs(appName: 'Stuff', os: DeviceOs.android);
       expect(await a.exportDir(), '/storage/emulated/0/Download');
-      final w = DeviceDirs(
+    });
+
+    group('Windows', () {
+      DeviceDirs win(Set<String> existing, [Map<String, String>? env]) =>
+          DeviceDirs(
+            appName: 'Stuff',
+            os: DeviceOs.windows,
+            environment: env ?? const {'USERPROFILE': r'C:\Users\anna'},
+            directoryExists: (p) async => existing.contains(p),
+          );
+
+      test('Downloads del profilo, se esiste', () async {
+        final w = win({r'C:\Users\anna\Downloads'});
+        expect(await w.exportDir(), r'C:\Users\anna\Downloads');
+      });
+
+      test('se Downloads non esiste: il profilo', () async {
+        final w = win({r'C:\Users\anna'});
+        expect(await w.exportDir(), r'C:\Users\anna');
+      });
+
+      test('senza USERPROFILE: non inventa un percorso', () async {
+        final w = win({}, const {});
+        expect(await w.exportDir(), '.');
+      });
+
+      test('controlla davvero il disco (senza finte)', () async {
+        // Su Linux un percorso "C:\…" non esiste: si ripiega sul profilo
+        if (Platform.isWindows) return;
+        final w = DeviceDirs(
+          appName: 'Stuff',
+          os: DeviceOs.windows,
+          environment: const {'USERPROFILE': r'C:\Users\nessuno'},
+        );
+        expect(await w.exportDir(), r'C:\Users\nessuno');
+      });
+    });
+
+    test(
+        'Linux: il controllo di esistenza è lo stesso per la cartella '
+        'localizzata e per Downloads', () async {
+      final asked = <String>[];
+      final d = DeviceDirs(
         appName: 'Stuff',
-        os: DeviceOs.windows,
-        environment: const {'USERPROFILE': r'C:\Users\anna'},
+        os: DeviceOs.linux,
+        environment: const {'HOME': '/home/anna'},
+        directoryExists: (p) async {
+          asked.add(p);
+          return p == '/home/anna/Downloads';
+        },
       );
-      expect(await w.exportDir(), r'C:\Users\anna\Downloads');
+      expect(await d.exportDir(), '/home/anna/Downloads');
+      expect(asked, ['/home/anna/Downloads']);
     });
 
     test('Linux: usa la cartella dei download localizzata', () async {

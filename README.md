@@ -20,24 +20,27 @@ usa senza ricopiarle (e senza ripetere gli stessi errori).
 | 1 | `packages/core` — Dart puro, nessuna dipendenza, nessun Flutter | ✅ 125 test (con la tappa 2), analisi e formato puliti |
 | 2 | `packages/flutter` — ponte Android (Kotlin), scelta della cartella, permesso "tutti i file", pagina "cartella non raggiungibile", ripristino da backup, impostazioni dei backup; in `core`: `FolderSession` (tutta la logica della cartella) | ⚠️ scritta e analizzata, **mai eseguita su un telefono** (vedi [README](packages/flutter/README.md)); 22 prove Python sullo script Android |
 | 3 | modelli per workflow di release, firma Android, icone, pacchetto Linux (`tool/scaffold_app.py` li installa in un'app); guide di rilascio e promemoria per Fermento e Granaio | ⚠️ script provati su progetti finti; **i workflow non sono mai partiti su GitHub per le nuove app** |
+| 0.3.0 | correzioni e aggiunte dalle prove di Fermento: rinomina ritentata, errori dell'osservatore, nomi di cartella validi, `.stignore`, ripristino da un file, inglese, `isInside` con percorsi reali (vedi [CHANGELOG](CHANGELOG.md)) | ✅ nucleo: 257 test; ⚠️ **Windows e le schermate Flutter non provati** |
 
 ## Cosa c'è in `packages/core`
 
 | Classe | A cosa serve |
 |---|---|
 | `DataLayout` | **Il punto in cui un'app dice com'è fatta la sua cartella**: quali sottocartelle e quali file sono dati. Tutto il resto lo usa. |
-| `AtomicFile` | Scrittura atomica (file temporaneo nascosto + rinomina): chi legge, anche Syncthing, non vede mai un file a metà. |
+| `AtomicFile` | Scrittura atomica (file temporaneo nascosto + rinomina, ritentata se il file è bloccato): chi legge, anche Syncthing, non vede mai un file a metà. |
+| `StIgnore` | Crea `.stignore` (solo se manca) con la riga dei file temporanei delle scritture atomiche. |
 | `SyncNames` | Regole sui nomi: file nascosti, temporanei (anche quelli di Syncthing, su Linux e su Windows) e copie degli editor da ignorare; riconoscere i file `.sync-conflict-`. |
 | `FolderProbe` | "Posso fidarmi di questa cartella?" Distingue **mai usata** (vuota va bene) da **sparita o svuotata** (non va bene: disco non montato, guaio di sincronizzazione). |
 | `FolderSignature` | Un'impronta della cartella (percorso, data, dimensione di ogni file dati): se cambia, qualcuno ha toccato i dati. Per il controllo periodico. |
 | `FolderWatcher` | Osserva le cartelle e dice **quali file** sono cambiati, raggruppando gli eventi. Può perdere eventi: va sempre affiancato alla firma. |
 | `BackupService` | Backup zip a rotazione, fuori dalla cartella dati; non salva mai una cartella vuota; ripristino che salta voci pericolose o rotte. |
 | `ZipReader` / `ZipWriter` / `Crc32` | Lo zip, scritto a mano (nessuna dipendenza), verificato con `unzip` e Python `zipfile`. |
-| `PathTools` | Espandere `~`, percorsi assoluti, "è dentro a?" (Windows non distingue le maiuscole). |
+| `PathTools` | Espandere `~`, percorsi assoluti, "è dentro a?" (anche con i collegamenti risolti; Windows non distingue le maiuscole), nomi di cartella validi su tutti i sistemi (`isValidFolderName`). |
 | `DeviceDirs` | Dove tenere i backup, le esportazioni, le preferenze e la cartella dati proposta su Linux, Windows e Android. |
 | `FolderPrefs` | Le preferenze di questo dispositivo (cartella scelta, cartelle già viste, cartella e uso dei backup) in un file JSON **fuori** dalla cartella sincronizzata; conserva le chiavi che non conosce. |
 | `FolderSession` | **Tutta la logica della cartella dei dati**, senza interfaccia: apre dopo il controllo, passa a "non raggiungibile" (e ci resta senza toccare niente) invece di trattare una cartella sparita come vuota, rilegge su cambiamento (osservatore + impronta + letture sovrapposte), backup automatico e a mano, ripristino con backup di sicurezza. L'app le passa solo *come leggere i dati*. |
-| `formatWhen`, `formatBytes` | "ieri alle 18:40", "1,4 MB". |
+| `formatWhen`, `formatBytes` (e `…En`) | "ieri alle 18:40", "1,4 MB" ("yesterday at 18:40", "1.4 MB"). |
+| `FolderMessages` / `FolderMessagesEn` | I testi della sessione, in italiano (predefinito) e in inglese. |
 
 ## Cosa c'è in `packages/flutter`
 
@@ -86,12 +89,12 @@ dependencies:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/core
-      ref: v0.2.0
+      ref: v0.3.0
   shared_folders_flutter:   # solo dove c'è Flutter; stesso ref del nucleo
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/flutter
-      ref: v0.2.0
+      ref: v0.3.0
 ```
 
 ## Sviluppo

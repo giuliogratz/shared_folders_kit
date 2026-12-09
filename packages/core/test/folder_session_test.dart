@@ -33,6 +33,9 @@ class Fixture {
     bool chosen = false,
     bool seen = false,
     int keep = 30,
+    FolderWatcher Function(Directory root, DataLayout layout)? watcherFactory,
+    Future<void> Function(Directory root)? ensureLayout,
+    List<String>? stignoreLines,
   }) async {
     final root = await Directory.systemTemp.createTemp('sfk_session_');
     final f = Fixture._(root);
@@ -53,6 +56,9 @@ class Fixture {
       markers: ['notes', 'config.json'],
       messages: const FolderMessages(appName: 'Prova'),
       pollInterval: const Duration(milliseconds: 80),
+      watcherFactory: watcherFactory,
+      ensureLayout: ensureLayout,
+      stignoreLines: stignoreLines,
       clock: () => DateTime.now().add(f.clockOffset),
       hasData: () => f.count > 0,
       onCleared: () {
@@ -76,7 +82,17 @@ class Fixture {
 
   Future<void> close() async {
     await session.dispose();
-    await root.delete(recursive: true);
+    // un backup automatico avviato da start() può essere ancora in scrittura
+    // quando la sessione si chiude: si riprova a cancellare
+    for (var attempt = 1;; attempt++) {
+      try {
+        await root.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        if (attempt >= 10) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
   }
 
   Future<void> waitFor(bool Function() done, {int ms = 4000}) async {
@@ -88,13 +104,72 @@ class Fixture {
   }
 }
 
+/// Un osservatore finto, per simulare i guasti del sistema.
+final class FakeWatcher extends FolderWatcher {
+  FakeWatcher(super.root, super.layout, {this.startError});
+
+  /// Se non `null`, [start] lancia questo errore.
+  final Object? startError;
+
+  final StreamController<Set<String>> _out =
+      StreamController<Set<String>>.broadcast();
+  bool _running = false;
+  bool _broken = false;
+  bool stopped = false;
+
+  @override
+  Stream<Set<String>> get changes => _out.stream;
+  @override
+  bool get isRunning => _running;
+  @override
+  bool get failed => _broken;
+
+  @override
+  void start() {
+    final e = startError;
+    if (e != null) throw e;
+    _running = true;
+  }
+
+  /// Come se il sistema operativo desse un errore.
+  void breakDown(Object error) {
+    _broken = true;
+    _out.addError(error);
+  }
+
+  @override
+  Future<void> stop() async {
+    stopped = true;
+    _running = false;
+    await _out.close();
+  }
+}
+
+/// Esegue [body] e verifica che nessun errore sia sfuggito (eccezioni non
+/// gestite in un timer o in un flusso: farebbero cadere l'app).
+Future<void> noUncaughtErrors(Future<void> Function() body) async {
+  final uncaught = <Object>[];
+  await runZonedGuarded(body, (e, st) => uncaught.add(e));
+  expect(uncaught, <Object>[], reason: 'eccezioni non gestite');
+}
+
 Future<void> withFixture(
   Future<void> Function(Fixture f) body, {
   bool chosen = false,
   bool seen = false,
   int keep = 30,
+  FolderWatcher Function(Directory root, DataLayout layout)? watcherFactory,
+  Future<void> Function(Directory root)? ensureLayout,
+  List<String>? stignoreLines,
 }) async {
-  final f = await Fixture.create(chosen: chosen, seen: seen, keep: keep);
+  final f = await Fixture.create(
+    chosen: chosen,
+    seen: seen,
+    keep: keep,
+    watcherFactory: watcherFactory,
+    ensureLayout: ensureLayout,
+    stignoreLines: stignoreLines,
+  );
   try {
     await body(f);
   } finally {
@@ -415,6 +490,8 @@ void main() {
         () async {
       await withFixture((f) async {
         seed(f.data);
+        // il backup automatico di start() gareggerebbe con quelli del test
+        f.prefs.autoBackup = false;
         await f.session.start();
         final first = await f.session.backupNow();
         put(f.data, 'notes/b.md', 'modificata dopo il backup');
@@ -441,6 +518,8 @@ void main() {
         () async {
       await withFixture((f) async {
         seed(f.data);
+        // il backup automatico di start() gareggerebbe con quelli del test
+        f.prefs.autoBackup = false;
         await f.session.start();
         final zip = await f.session.backupNow();
         final info = (await f.session.listBackups()).single;
@@ -553,6 +632,475 @@ void main() {
     });
   });
 
+  group('guasti dell\'osservatore di cartelle', () {
+    test(
+        'cartella cancellata mentre è osservata: non raggiungibile, senza '
+        'eccezioni non gestite', () async {
+      await noUncaughtErrors(() async {
+        await withFixture((f) async {
+          seed(f.data);
+          await f.session.start();
+          expect(f.count, 4);
+          expect(f.session.isWatching, isTrue);
+          try {
+            f.data.deleteSync(recursive: true);
+          } on FileSystemException {
+            return; // Windows non cancella una cartella osservata
+          }
+          await f.waitFor(() => f.session.unreachable);
+          expect(f.session.unreachable, isTrue);
+          expect(f.session.unreachableReason, 'La cartella non esiste.');
+          expect(f.cleared, 1);
+          expect(f.data.existsSync(), isFalse, reason: 'non viene ricreata');
+          expect(f.session.isWatching, isFalse);
+        }, chosen: true, seen: true);
+      });
+    });
+
+    test(
+        'l\'osservatore non parte (limiti del sistema): si va avanti con il '
+        'controllo periodico', () async {
+      var made = 0;
+      await noUncaughtErrors(() async {
+        await withFixture(
+            (f) async {
+              seed(f.data);
+              await f.session.start();
+              expect(f.session.unreachable, isFalse);
+              expect(f.session.loading, isFalse);
+              expect(f.session.isWatching, isFalse);
+              expect(f.count, 4);
+              // una modifica da fuori si vede lo stesso, grazie all'impronta
+              put(f.data, 'notes/c.md', 'nuova');
+              await f.waitFor(() => f.count == 5);
+              expect(f.count, 5);
+              // e a ogni giro si riprova ad avviare l'osservatore
+              await f.waitFor(() => made >= 3);
+              expect(made >= 3, isTrue);
+            },
+            chosen: true,
+            seen: true,
+            watcherFactory: (root, layout) {
+              made++;
+              return FakeWatcher(
+                root,
+                layout,
+                startError: const FileSystemException('troppe osservazioni'),
+              );
+            });
+      });
+    });
+
+    test(
+        'l\'osservatore non parte perché la cartella è appena sparita: non '
+        'raggiungibile', () async {
+      await noUncaughtErrors(() async {
+        late Fixture fx;
+        final f = await Fixture.create(
+          chosen: true,
+          seen: true,
+          watcherFactory: (root, layout) {
+            // la cartella sparisce fra la lettura e l'avvio dell'osservatore
+            fx.data.renameSync('${fx.root.path}/salvata');
+            return FakeWatcher(
+              root,
+              layout,
+              startError: const FileSystemException('non esiste'),
+            );
+          },
+        );
+        fx = f;
+        try {
+          seed(f.data);
+          await f.session.start();
+          expect(f.session.unreachable, isTrue);
+          expect(f.session.unreachableReason, 'La cartella non esiste.');
+          expect(f.session.loading, isFalse);
+          expect(f.cleared, 1);
+        } finally {
+          await f.close();
+        }
+      });
+    });
+
+    test(
+        'errore dal sistema durante l\'osservazione: nessuna eccezione, '
+        'osservatore sostituito', () async {
+      final made = <FakeWatcher>[];
+      await noUncaughtErrors(() async {
+        await withFixture(
+            (f) async {
+              seed(f.data);
+              await f.session.start();
+              expect(made.length, 1);
+              expect(f.session.isWatching, isTrue);
+              made.first.breakDown(
+                const FileSystemException(
+                    'Directory watcher closed unexpectedly'),
+              );
+              // lo butta e ne avvia subito un altro (la cartella c'è)
+              await f.waitFor(() => made.length >= 2);
+              expect(made.length >= 2, isTrue);
+              expect(made.first.stopped, isTrue);
+              await f.waitFor(() => f.session.isWatching);
+              expect(f.session.isWatching, isTrue);
+              expect(f.session.unreachable, isFalse);
+              expect(f.session.error, isNull);
+              // e le modifiche arrivano ancora
+              put(f.data, 'notes/c.md', 'nuova');
+              await f.waitFor(() => f.count == 5);
+              expect(f.count, 5);
+            },
+            chosen: true,
+            seen: true,
+            watcherFactory: (root, layout) {
+              final w = FakeWatcher(root, layout);
+              made.add(w);
+              return w;
+            });
+      });
+    });
+
+    test(
+        'errore dal sistema e cartella sparita nel frattempo: non '
+        'raggiungibile', () async {
+      final made = <FakeWatcher>[];
+      await noUncaughtErrors(() async {
+        await withFixture(
+            (f) async {
+              seed(f.data);
+              await f.session.start();
+              f.data.renameSync('${f.root.path}/salvata');
+              made.first.breakDown(const FileSystemException('sparita'));
+              await f.waitFor(() => f.session.unreachable);
+              expect(f.session.unreachable, isTrue);
+              expect(f.session.unreachableReason, 'La cartella non esiste.');
+              expect(made.length, 1,
+                  reason: 'non si riavvia su una cartella che non c\'è');
+            },
+            chosen: true,
+            seen: true,
+            watcherFactory: (root, layout) {
+              final w = FakeWatcher(root, layout);
+              made.add(w);
+              return w;
+            });
+      });
+    });
+
+    test('un errore di un osservatore già sostituito si ignora', () async {
+      final made = <FakeWatcher>[];
+      await noUncaughtErrors(() async {
+        await withFixture(
+            (f) async {
+              seed(f.data);
+              await f.session.start();
+              final old = made.first;
+              old.breakDown(const FileSystemException('uno'));
+              await f.waitFor(() => made.length >= 2 && f.session.isWatching);
+              final n = made.length;
+              // il vecchio è stato chiuso: anche volendo non può più dire nulla
+              await Future<void>.delayed(const Duration(milliseconds: 250));
+              expect(made.length, n, reason: 'nessun riavvio a vuoto');
+              expect(f.session.isWatching, isTrue);
+            },
+            chosen: true,
+            seen: true,
+            watcherFactory: (root, layout) {
+              final w = FakeWatcher(root, layout);
+              made.add(w);
+              return w;
+            });
+      });
+    });
+
+    test('riapertura che fallisce a ogni giro: non riaccende l\'interfaccia',
+        () async {
+      var broken = false;
+      await withFixture(
+          (f) async {
+            seed(f.data);
+            await f.session.start();
+            final saved = Directory('${f.root.path}/salvata');
+            f.data.renameSync(saved.path);
+            await f.waitFor(() => f.session.unreachable);
+            // la cartella torna, ma non si riesce a rimettere a posto la struttura
+            broken = true;
+            saved.renameSync(f.data.path);
+            await f.waitFor(
+              () =>
+                  f.session.unreachableReason
+                      ?.startsWith('Impossibile usare') ??
+                  false,
+            );
+            expect(f.session.unreachable, isTrue);
+            expect(f.session.unreachableReason, contains('permessi negati'));
+            final n = f.changes;
+            await Future<void>.delayed(const Duration(milliseconds: 600));
+            expect(f.changes - n <= 1, isTrue,
+                reason:
+                    '${f.changes - n} notifiche in 600 ms (sei-sette giri)');
+            // quando il guasto passa, si riparte da soli
+            broken = false;
+            await f.waitFor(() => !f.session.unreachable && f.count == 4);
+            expect(f.session.unreachable, isFalse);
+            expect(f.count, 4);
+          },
+          chosen: true,
+          seen: true,
+          ensureLayout: (root) async {
+            if (broken) throw const FileSystemException('permessi negati');
+            for (final d in sampleLayout.directories) {
+              if (d.isNotEmpty)
+                await Directory('${root.path}/$d').create(recursive: true);
+            }
+          });
+    });
+  });
+
+  group('nomi di cartella non validi', () {
+    test('chooseDataDir rifiuta un nome nuovo non valido, senza creare niente',
+        () async {
+      await withFixture((f) async {
+        await f.session.start();
+        final before = f.session.dataDir;
+        for (final bad in ['Dati: nuovi', 'CON', 'Prova.', 'a?b']) {
+          final path = '${f.root.path}/$bad';
+          expect(await f.session.chooseDataDir(path), isFalse, reason: bad);
+          expect(f.session.error, contains('"$bad"'));
+          expect(f.session.error, contains('non è valido'));
+          expect(
+              FileSystemEntity.typeSync(path), FileSystemEntityType.notFound);
+          expect(f.session.dataDir, before);
+          expect(f.session.loading, isFalse);
+        }
+        // un nome valido passa
+        expect(
+            await f.session.chooseDataDir('${f.root.path}/Dati nuovi'), isTrue);
+        expect(f.session.error, isNull);
+      });
+    });
+
+    test('un nome già esistente non si giudica', () async {
+      await withFixture((f) async {
+        await f.session.start();
+        final odd = Directory('${f.root.path}/gia: qui');
+        try {
+          odd.createSync();
+        } on FileSystemException {
+          return; // Windows non la permette
+        }
+        expect(await f.session.chooseDataDir(odd.path), isTrue);
+      });
+    });
+
+    test('setBackupDir rifiuta un nome nuovo non valido', () async {
+      await withFixture((f) async {
+        await f.session.start();
+        final err = await f.session.setBackupDir('${f.root.path}/bk/NUL');
+        expect(err, contains('"NUL"'));
+        expect(f.prefs.backupDir, isNull);
+        expect(Directory('${f.root.path}/bk').existsSync(), isFalse);
+        expect(await f.session.setBackupDir('${f.root.path}/bk/ok'), isNull);
+        // vuoto = predefinita: non si valida
+        expect(await f.session.setBackupDir(''), isNull);
+      });
+    });
+  });
+
+  group('.stignore', () {
+    test('senza stignoreLines la sessione non tocca .stignore', () async {
+      await withFixture((f) async {
+        seed(f.data);
+        await f.session.start();
+        expect(File('${f.data.path}/.stignore').existsSync(), isFalse);
+      }, chosen: true, seen: true);
+    });
+
+    test('con stignoreLines lo crea all\'apertura, con le righe dell\'app',
+        () async {
+      await withFixture((f) async {
+        seed(f.data);
+        await f.session.start();
+        expect(
+          File('${f.data.path}/.stignore').readAsStringSync(),
+          '// Creato da Prova: i file temporanei delle scritture atomiche '
+          'non vanno sincronizzati.\n.*.tmp-*\n*.bak\n',
+        );
+        expect(f.count, 4, reason: 'e non è un dato');
+      }, chosen: true, seen: true, stignoreLines: ['*.bak']);
+    });
+
+    test('anche scegliendo una cartella nuova, e senza righe dell\'app',
+        () async {
+      await withFixture((f) async {
+        await f.session.start();
+        expect(await f.session.chooseDataDir(f.data.path), isTrue);
+        expect(
+          File('${f.data.path}/.stignore').readAsStringSync(),
+          endsWith('.*.tmp-*\n'),
+        );
+      }, stignoreLines: const []);
+    });
+
+    test('un .stignore che c\'è già non si tocca, a ogni apertura', () async {
+      await withFixture((f) async {
+        seed(f.data);
+        put(f.data, '.stignore', '// mio\n*.x\n');
+        await f.session.start();
+        expect(await f.session.retryOpen(), isTrue);
+        expect(
+          File('${f.data.path}/.stignore').readAsStringSync(),
+          '// mio\n*.x\n',
+        );
+      }, chosen: true, seen: true, stignoreLines: ['*.bak']);
+    });
+
+    test(
+        'se non si riesce a crearlo (è una cartella) la cartella si apre '
+        'lo stesso', () async {
+      await withFixture((f) async {
+        seed(f.data);
+        Directory('${f.data.path}/.stignore').createSync();
+        await f.session.start();
+        expect(f.session.unreachable, isFalse);
+        expect(f.session.error, isNull);
+        expect(f.count, 4);
+      }, chosen: true, seen: true, stignoreLines: const []);
+    });
+
+    test('una cartella persa non riceve un .stignore', () async {
+      await withFixture((f) async {
+        f.data.createSync(recursive: true);
+        await f.session.start();
+        expect(f.session.unreachable, isTrue);
+        expect(File('${f.data.path}/.stignore').existsSync(), isFalse);
+      }, chosen: true, seen: true, stignoreLines: const []);
+    });
+  });
+
+  group('ripristino da un file qualunque', () {
+    /// Uno zip con i dati di prova, fuori dalla cartella dei backup.
+    Future<File> outsideZip(Fixture f, {String name = 'miei-dati.zip'}) async {
+      final src = Directory('${f.root.path}/sorgente')..createSync();
+      seed(src);
+      put(src, 'notes/solo-nel-file.md', 'dal file');
+      final zip = await BackupService(layout: sampleLayout).create(
+        dataDir: src,
+        backupsDir: Directory('${f.root.path}/altrove'),
+        at: DateTime.utc(2026, 1, 2, 3, 4, 5),
+      );
+      final out = File('${f.root.path}/$name');
+      zip.copySync(out.path);
+      return out;
+    }
+
+    test(
+        'restoreBackup con BackupInfo.ofFile: backup di sicurezza, poi '
+        'ripristina', () async {
+      await withFixture((f) async {
+        seed(f.data);
+        f.prefs.autoBackup = false;
+        await f.session.start();
+        put(f.data, 'notes/b.md', 'modificata');
+        await f.session.reloadNow();
+        final file = await outsideZip(f);
+        final r = await f.session.restoreBackup(await BackupInfo.ofFile(file));
+        expect(r.restored, hasLength(5));
+        expect(r.skipped, isEmpty);
+        expect(File('${f.data.path}/notes/b.md').readAsStringSync(),
+            '# B\n\nSeconda nota\n');
+        expect(File('${f.data.path}/notes/solo-nel-file.md').readAsStringSync(),
+            'dal file');
+        // il backup di sicurezza dello stato di prima, e lo zip scelto resta
+        // dov'è: non è entrato nella cartella dei backup
+        final saved = await f.session.listBackups();
+        expect(saved, hasLength(1));
+        expect(saved.single.file.path == file.path, isFalse);
+        expect(file.existsSync(), isTrue);
+        expect(f.count, 5);
+      }, chosen: true, seen: true);
+    });
+
+    test(
+        'un file che non è uno zip: errore, niente backup di sicurezza, '
+        'niente cambiato', () async {
+      await withFixture((f) async {
+        seed(f.data);
+        f.prefs.autoBackup = false;
+        await f.session.start();
+        final bad = put(f.root, 'testo.zip', 'non sono uno zip');
+        var failed = false;
+        try {
+          await f.session.restoreBackup(await BackupInfo.ofFile(bad));
+        } on FormatException {
+          failed = true;
+        }
+        expect(failed, isTrue);
+        expect(await f.session.listBackups(), isEmpty);
+        expect(
+          filesUnder(f.data).where((p) => p.endsWith('.md')).toList(),
+          ['notes/a.md', 'notes/b.md'],
+        );
+      }, chosen: true, seen: true);
+    });
+
+    test(
+        'uno zip senza dati dell\'app: NothingToRestoreException, niente '
+        'cambiato', () async {
+      await withFixture((f) async {
+        seed(f.data);
+        f.prefs.autoBackup = false;
+        await f.session.start();
+        final w = ZipWriter()..add('foto/gatto.jpg', [1, 2, 3]);
+        final other = File('${f.root.path}/altro.zip')
+          ..writeAsBytesSync(w.finish());
+        var failed = false;
+        try {
+          await f.session.restoreBackup(await BackupInfo.ofFile(other));
+        } on NothingToRestoreException {
+          failed = true;
+        }
+        expect(failed, isTrue);
+        expect(await f.session.listBackups(), isEmpty);
+      }, chosen: true, seen: true);
+    });
+
+    test(
+        'restoreIntoNewFolder con un file qualunque; un file sbagliato non '
+        'crea la cartella', () async {
+      await withFixture((f) async {
+        seed(f.data);
+        f.prefs.autoBackup = false;
+        await f.session.start();
+        final file = await outsideZip(f);
+        final saved = Directory('${f.root.path}/salvata');
+        f.data.renameSync(saved.path);
+        await f.waitFor(() => f.session.unreachable);
+        saved.deleteSync(recursive: true);
+
+        // file sbagliato: la cartella non viene ricreata
+        final bad = put(f.root, 'testo.zip', 'no');
+        var failed = false;
+        try {
+          await f.session.restoreIntoNewFolder(await BackupInfo.ofFile(bad));
+        } on FormatException {
+          failed = true;
+        }
+        expect(failed, isTrue);
+        expect(f.data.existsSync(), isFalse);
+        expect(f.session.unreachable, isTrue);
+
+        // file buono: ricrea e riapre
+        final r =
+            await f.session.restoreIntoNewFolder(await BackupInfo.ofFile(file));
+        expect(r.restored, hasLength(5));
+        expect(f.session.unreachable, isFalse);
+        expect(f.count, 5);
+      }, chosen: true, seen: true);
+    });
+  });
+
   test('onChanged viene chiamato; dopo dispose non più', () async {
     final f = await Fixture.create(chosen: true, seen: true);
     try {
@@ -565,7 +1113,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 400));
       expect(f.changes, n);
     } finally {
-      await f.root.delete(recursive: true);
+      await f.close();
     }
   });
 }

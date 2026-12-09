@@ -167,4 +167,80 @@ void main() {
       await dir.delete(recursive: true);
     }
   });
+  group('guasti', () {
+    test('cartella cancellata mentre è osservata: il flusso dà un errore',
+        () async {
+      final dir = await Directory.systemTemp.createTemp('sfk_watch_');
+      final w = FolderWatcher(
+        dir,
+        sampleLayout,
+        debounce: const Duration(milliseconds: 50),
+      );
+      final errors = <Object>[];
+      final sub = w.changes.listen((_) {}, onError: errors.add);
+      try {
+        w.start();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(w.failed, isFalse);
+        try {
+          dir.deleteSync(recursive: true);
+        } on FileSystemException {
+          return; // Windows non cancella una cartella osservata
+        }
+        final end = DateTime.now().add(const Duration(seconds: 4));
+        while (errors.isEmpty && DateTime.now().isBefore(end)) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+        expect(w.failed, isTrue);
+        expect(errors.length, 1, reason: 'un solo errore per guasto');
+        expect(errors.first is FileSystemException, isTrue);
+      } finally {
+        await sub.cancel();
+        await w.stop();
+        if (dir.existsSync()) await dir.delete(recursive: true);
+      }
+    });
+
+    test('start che fallisce a metà non lascia osservazioni attive', () async {
+      final dir = await Directory.systemTemp.createTemp('sfk_watch_');
+      try {
+        final layout = DataLayout(
+          directories: ['', 'notes', 'bloccata/sotto'],
+          accepts: (_) => true,
+        );
+        // "bloccata" è un file: la sottocartella non si può creare
+        put(dir, 'bloccata', 'sono un file');
+        final w = FolderWatcher(dir, layout);
+        var failed = false;
+        try {
+          w.start();
+        } on FileSystemException {
+          failed = true;
+        }
+        expect(failed, isTrue);
+        expect(w.isRunning, isFalse);
+        // tolto l'ostacolo si può riprovare
+        File('${dir.path}/bloccata').deleteSync();
+        w.start();
+        expect(w.isRunning, isTrue);
+        expect(w.failed, isFalse);
+        await w.stop();
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    });
+
+    test('stop dopo un guasto non lancia', () async {
+      final dir = await Directory.systemTemp.createTemp('sfk_watch_');
+      try {
+        final w = FolderWatcher(dir, sampleLayout);
+        w.changes.listen((_) {}, onError: (Object _) {});
+        w.start();
+        await w.stop();
+        await w.stop();
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    });
+  });
 }

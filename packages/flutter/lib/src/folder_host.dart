@@ -59,6 +59,12 @@ class SharedFolderController extends ChangeNotifier implements FolderHost {
   /// preferenze (nella cartella privata su Android), sessione. Poi si chiama
   /// [start]. Su Android, se lo strato nativo non è installato lancia uno
   /// `StateError` che dice come installarlo.
+  ///
+  /// [language] sceglie i testi della sessione (italiano di default; con
+  /// [messages] si passano quelli propri, e [language] non conta). Le schermate
+  /// hanno la loro lingua in `SharedFoldersConfig`: vanno scelte insieme.
+  /// [stignoreLines] attiva la creazione di `.stignore` (vedi
+  /// `FolderSession.stignoreLines`).
   static Future<SharedFolderController> create({
     required String appName,
     String? appSlug,
@@ -68,9 +74,11 @@ class SharedFolderController extends ChangeNotifier implements FolderHost {
     required bool Function() hasData,
     required String markerFile,
     List<String> markers = const [],
+    KitLanguage language = KitLanguage.italian,
     FolderMessages? messages,
     SharedFoldersAndroid android = const SharedFoldersAndroid(),
     Future<void> Function(Directory root)? ensureLayout,
+    List<String>? stignoreLines,
     void Function()? onCleared,
   }) async {
     final dirs = DeviceDirs(appName: appName, appSlug: appSlug);
@@ -98,9 +106,11 @@ class SharedFolderController extends ChangeNotifier implements FolderHost {
         hasData: hasData,
         markerFile: markerFile,
         markers: markers,
-        messages: messages ?? FolderMessages(appName: appName),
+        messages:
+            messages ?? FolderMessages.forLanguage(language, appName: appName),
         androidRoot: android.storageRoot,
         ensureLayout: ensureLayout,
+        stignoreLines: stignoreLines,
         onCleared: onCleared,
       ),
     );

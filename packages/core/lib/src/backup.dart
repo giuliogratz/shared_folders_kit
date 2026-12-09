@@ -14,6 +14,22 @@ final class BackupInfo {
     required this.size,
   });
 
+  /// Un archivio qualunque (per esempio uno scelto dall'utente con un
+  /// selettore di file, fuori dalla cartella dei backup). Non avendo un nome
+  /// del kit da cui ricavare l'istante, [createdAt] è la data di modifica del
+  /// file. Lancia `FileSystemException` se il file non esiste.
+  static Future<BackupInfo> ofFile(File file) async {
+    final stat = await file.stat();
+    if (stat.type != FileSystemEntityType.file) {
+      throw FileSystemException('Non è un file', file.path);
+    }
+    return BackupInfo(
+      file: file,
+      createdAt: stat.modified.toUtc(),
+      size: stat.size,
+    );
+  }
+
   final File file;
 
   /// Istante di creazione (UTC), ricavato dal nome del file.
@@ -46,6 +62,15 @@ final class NothingToBackupException implements Exception {
 
   @override
   String toString() => 'Non c\'è ancora niente da salvare';
+}
+
+/// L'archivio non contiene nessun documento dell'app: non c'è niente da
+/// ripristinare (è lo zip di un'altra cosa, o di un'altra app).
+final class NothingToRestoreException implements Exception {
+  const NothingToRestoreException();
+
+  @override
+  String toString() => 'L\'archivio non contiene dati da ripristinare';
 }
 
 /// Backup della cartella dati in archivi `.zip` a rotazione.
@@ -187,6 +212,22 @@ final class BackupService {
     }
     out.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return out;
+  }
+
+  /// Quanti documenti dell'app contiene [zip] (le voci che [restore]
+  /// ripristinerebbe). Lancia `FormatException` se non è un archivio ZIP
+  /// leggibile. Non scrive niente: serve a rifiutare un file sbagliato
+  /// **prima** di fare il backup di sicurezza e il ripristino.
+  Future<int> countRestorable(File zip) async {
+    final reader = ZipReader(await zip.readAsBytes());
+    var n = 0;
+    for (final e in reader.entries) {
+      if (e.isDirectory || !isSafeZipName(e.name) || !layout.isData(e.name)) {
+        continue;
+      }
+      n++;
+    }
+    return n;
   }
 
   /// Ripristina un backup in [target]. Sovrascrive i file con lo stesso nome,

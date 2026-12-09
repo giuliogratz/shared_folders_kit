@@ -15,7 +15,7 @@ cd shared_folders_kit
 git init -b main && git add . && git commit -m "Kit condiviso"
 git remote add origin https://github.com/giuliogratz/shared_folders_kit.git
 git push -u origin main
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
 A ogni versione nuova: `python3 tool/bump_version.py X.Y.Z` (cambia le versioni
@@ -36,13 +36,13 @@ dependencies:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/core
-      ref: v0.2.0
+      ref: v0.3.0
   # solo dove c'è Flutter (l'app, non i pacchetti Dart puri):
   shared_folders_flutter:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/flutter
-      ref: v0.2.0
+      ref: v0.3.0
 ```
 
 Se l'app è divisa in più pacchetti (come Stuff), ogni pacchetto che importa il
@@ -185,9 +185,11 @@ Con `FolderStatus`: `missing`, `lostData`, `unreadable` → messaggi diversi
 
 ## 6. Scrivere
 
-Sempre `AtomicFile.writeString` / `writeBytes` (cartella già esistente). Gli id
-usati come nome di file vanno validati (niente `/`, `..`, caratteri strani):
-Stuff accetta `[A-Za-z0-9][A-Za-z0-9_-]*`.
+Sempre `AtomicFile.writeString` / `writeBytes` (cartella già esistente; su Windows
+la rinomina viene ritentata, PLAYBOOK §R1). Gli id usati come nome di file vanno
+validati (niente `/`, `..`, caratteri strani): Stuff accetta
+`[A-Za-z0-9][A-Za-z0-9_-]*`. Per il nome di una **cartella** scelta dall'utente
+c'è `PathTools.isValidFolderName` (PLAYBOOK §R8).
 
 ## 7. Accorgersi dei cambiamenti
 
@@ -228,6 +230,10 @@ final result = await backups(30).restore(list.first.file, Directory(path));
 - `DeviceDirs(appName:, appSlug:)`: il nome per Linux (`appSlug`) è la cartella
   sotto `~/.local/share`.
 - Prefissi consigliati: `stuff-backup-`, `fermento-backup-`, `granaio-backup-`.
+- Un backup che sta **fuori** dalla cartella dei backup (o con un nome vecchio):
+  `await BackupInfo.ofFile(file)` e poi `restoreBackup(info)` (sessione) o
+  `restore(info.file, dir)` (servizio). `countRestorable(file)` dice quanti
+  documenti dell'app contiene, senza scrivere niente.
 
 ## 9. Migrare da Hive o da JSON
 
@@ -269,7 +275,41 @@ Guida del pacchetto: [`packages/flutter/README.md`](../packages/flutter/README.m
    per chi ha già un backup.
 6. **Impostazioni**: `BackupSettingsCard(host: folder)` e
    `showChangeFolderDialog(context, folder)`.
-7. **Provalo su un telefono vero** (permesso "tutti i file", scegli cartella,
+7. **Selettori del sistema (facoltativo)**. Il kit non importa nessun selettore
+   di file: se l'app usa `file_selector` lo passa in `SharedFoldersConfig`.
+   Con `pickFolder` il pulsante «Sfoglia» compare su **tutte** le piattaforme e
+   sostituisce il selettore interno; con `pickBackupFile` le schede di backup
+   offrono «Ripristina da un file…» (stesso ripristino, stessa conferma, stesso
+   backup di sicurezza):
+
+   ```dart
+   import 'package:file_selector/file_selector.dart';
+
+   SharedFoldersConfig(
+     strings: const SharedFoldersStrings(appName: 'Fermento'),
+     pickFolder: (context, {start}) =>
+         getDirectoryPath(initialDirectory: start),
+     pickBackupFile: (context, {start}) async {
+       final f = await openFile(
+         initialDirectory: start,
+         acceptedTypeGroups: [
+           const XTypeGroup(label: 'zip', extensions: ['zip']),
+         ],
+       );
+       return f == null ? null : File(f.path);
+     },
+   )
+   ```
+8. **`.stignore` (facoltativo)**: `stignoreLines: const []` in
+   `SharedFolderController.create` crea `.stignore` con la riga dei temporanei
+   (PLAYBOOK §R1); un elenco di righe aggiunge le proprie.
+9. **Lingua (facoltativo)**: l'italiano è quella predefinita. Per l'inglese
+   `SharedFolderController.create(language: KitLanguage.english, …)` (testi
+   della sessione) **e** `SharedFoldersConfig.english(appName: …)` (schermate:
+   date e dimensioni comprese). Le eccezioni del nucleo hanno il testo in
+   italiano, ma le schermate le traducono (`SharedFoldersStrings.explain`); i
+   messaggi degli sviluppatori (`ArgumentError`, `StateError`) restano in italiano.
+10. **Provalo su un telefono vero** (permesso "tutti i file", scegli cartella,
    scollega e ricollega la cartella, backup e ripristino): è la parte che non
    ho potuto verificare (vedi il README del pacchetto).
 
@@ -279,6 +319,8 @@ Un'app che ha già un proprio controller (come Stuff) non deve passare dalla
 ## 11. Lista di controllo
 
 - [ ] Ogni scrittura nella cartella passa da `AtomicFile`.
+- [ ] `.stignore` creato (`stignoreLines`) e nomi di cartella scritti a mano
+      validati (`isValidFolderName` / `firstInvalidNewSegment`).
 - [ ] `FolderProbe` prima di ogni apertura **e** di ogni rilettura; stato "non
       raggiungibile" che non legge, non scrive, non avvia l'osservatore.
 - [ ] `seen` salvato **fuori** dalla cartella sincronizzata.

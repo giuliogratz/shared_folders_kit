@@ -50,6 +50,9 @@ Future<BackupInfo?> chooseBackup(
 /// sono dati che il backup sostituisce; falso se è vuota (o non c'è): [into]
 /// è la cartella in cui si scrive, [mountWarning] aggiunge l'avviso sul disco
 /// non montato.
+///
+/// Con [fileName] il ripristino è da un file scelto a mano (non dall'elenco
+/// dei backup): il titolo ne dice il nome invece della data.
 Future<bool> confirmRestore(
   BuildContext context,
   BackupInfo b,
@@ -57,6 +60,7 @@ Future<bool> confirmRestore(
   required bool replacing,
   String? into,
   bool mountWarning = false,
+  String? fileName,
 }) async {
   final s = SharedFolders.of(context, listen: false).strings;
   final text = replacing
@@ -66,7 +70,11 @@ Future<bool> confirmRestore(
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text(s.restoreConfirmTitle(s.when(b.createdAt, now))),
+      title: Text(
+        fileName == null
+            ? s.restoreConfirmTitle(s.when(b.createdAt, now))
+            : s.restoreFileConfirmTitle(fileName),
+      ),
       content: SizedBox(width: 420, child: Text(text)),
       actions: [
         TextButton(
@@ -119,12 +127,12 @@ Future<bool> changeBackupDirDialog(
               decoration: InputDecoration(
                 labelText: s.folder,
                 hintText: host.backupDirIsDefault ? fallback : null,
-                suffixIcon: cfg.android.available
+                suffixIcon: cfg.canBrowse
                     ? IconButton(
                         tooltip: s.browse,
                         icon: Icon(cfg.icons.folderOpen),
                         onPressed: () async {
-                          final picked = await pickFolder(
+                          final picked = await chooseFolder(
                             ctx,
                             start: path.text.isEmpty ? fallback : path.text,
                           );
@@ -151,6 +159,17 @@ Future<bool> changeBackupDirDialog(
   );
   final text = path.text;
   if (go != true) return false;
+  // un nome nuovo non valido si rifiuta qui, prima di arrivare all'app (che
+  // potrebbe non controllarlo); vuoto = cartella predefinita
+  final badName = text.trim().isEmpty
+      ? null
+      : await PathTools.firstInvalidNewSegment(PathTools.expand(text));
+  if (badName != null) {
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(s.invalidFolderName(badName))));
+    return false;
+  }
   final err = await host.setBackupDir(text);
   if (err != null) {
     messenger
@@ -187,6 +206,27 @@ mixin _BackupListState<T extends StatefulWidget> on State<T> {
   Future<void> changeDir() async {
     if (await changeBackupDirDialog(context, host, current: dir) && mounted) {
       await refresh();
+    }
+  }
+
+  /// Fa scegliere uno zip qualunque con il selettore dell'app
+  /// (`SharedFoldersConfig.pickBackupFile`) e lo restituisce come
+  /// [BackupInfo]; `null` se si annulla o se il file non si può leggere (in
+  /// quel caso lo dice in una barra di avviso).
+  Future<BackupInfo?> pickBackupFileInfo() async {
+    final cfg = SharedFolders.of(context, listen: false);
+    final hook = cfg.pickBackupFile;
+    if (hook == null) return null;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final file = await hook(context, start: dir);
+      if (file == null) return null;
+      return await BackupInfo.ofFile(file);
+    } on Object catch (e) {
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(cfg.strings.restoreFailed(e))));
+      return null;
     }
   }
 }
@@ -233,11 +273,30 @@ class _BackupSettingsCardState extends State<BackupSettingsCard>
   }
 
   Future<void> _restore() async {
+    final chosen = await chooseBackup(context, list ?? const [], host.now);
+    if (chosen == null || !mounted) return;
+    await _confirmAndRestore(chosen);
+  }
+
+  /// Ripristino da uno zip scelto a mano, fuori dalla cartella dei backup:
+  /// poi è identico a quello normale.
+  Future<void> _restoreFromFile() async {
+    final chosen = await pickBackupFileInfo();
+    if (chosen == null || !mounted) return;
+    await _confirmAndRestore(chosen,
+        fileName: SyncNames.baseName(chosen.file.path));
+  }
+
+  Future<void> _confirmAndRestore(BackupInfo chosen, {String? fileName}) async {
     final s = SharedFolders.of(context, listen: false).strings;
     final now = host.now;
-    final chosen = await chooseBackup(context, list ?? const [], now);
-    if (chosen == null || !mounted) return;
-    final ok = await confirmRestore(context, chosen, now, replacing: true);
+    final ok = await confirmRestore(
+      context,
+      chosen,
+      now,
+      replacing: true,
+      fileName: fileName,
+    );
     if (!ok || !mounted) return;
     setState(() => busy = true);
     try {
@@ -304,6 +363,12 @@ class _BackupSettingsCardState extends State<BackupSettingsCard>
                   icon: Icon(cfg.icons.restore, size: 18),
                   label: Text(s.restoreEllipsis),
                 ),
+                if (cfg.pickBackupFile != null)
+                  TextButton.icon(
+                    onPressed: busy ? null : _restoreFromFile,
+                    icon: Icon(cfg.icons.archive, size: 18),
+                    label: Text(s.restoreFromFile),
+                  ),
                 TextButton.icon(
                   onPressed: busy ? null : changeDir,
                   icon: Icon(cfg.icons.folderOpen, size: 18),
@@ -351,11 +416,23 @@ class _RestoreCardState extends State<RestoreCard>
     ..showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _restore() async {
+    final chosen = await chooseBackup(context, list ?? const [], host.now);
+    if (chosen == null || !mounted) return;
+    await _confirmAndRestore(chosen);
+  }
+
+  /// Ripristino da uno zip scelto a mano, fuori dalla cartella dei backup.
+  Future<void> _restoreFromFile() async {
+    final chosen = await pickBackupFileInfo();
+    if (chosen == null || !mounted) return;
+    await _confirmAndRestore(chosen,
+        fileName: SyncNames.baseName(chosen.file.path));
+  }
+
+  Future<void> _confirmAndRestore(BackupInfo chosen, {String? fileName}) async {
     final s = SharedFolders.of(context, listen: false).strings;
     final messenger = ScaffoldMessenger.of(context);
     final now = host.now;
-    final chosen = await chooseBackup(context, list ?? const [], now);
-    if (chosen == null || !mounted) return;
     final ok = await confirmRestore(
       context,
       chosen,
@@ -363,6 +440,7 @@ class _RestoreCardState extends State<RestoreCard>
       replacing: false,
       into: host.dataDir,
       mountWarning: host.unreachable,
+      fileName: fileName,
     );
     if (!ok || !mounted) return;
     setState(() => busy = true);
@@ -420,6 +498,11 @@ class _RestoreCardState extends State<RestoreCard>
                   onPressed: busy || (l?.isEmpty ?? true) ? null : _restore,
                   child: Text(s.restoreFromBackup),
                 ),
+                if (cfg.pickBackupFile != null)
+                  TextButton(
+                    onPressed: busy ? null : _restoreFromFile,
+                    child: Text(s.restoreFromFile),
+                  ),
                 TextButton(
                   onPressed: busy ? null : changeDir,
                   child: Text(s.changeBackupFolder),

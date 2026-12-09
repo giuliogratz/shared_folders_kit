@@ -1,129 +1,24 @@
-import 'package:shared_folders_core/shared_folders_core.dart';
+import 'dart:io';
 
 import 'android_bridge.dart';
 import 'material.dart';
+import 'strings.dart';
 
-/// Tutti i testi delle schermate, in italiano. Per cambiare una frase (o la
-/// lingua) si estende la classe e si ridefinisce il metodo.
-class SharedFoldersStrings {
-  const SharedFoldersStrings({this.appName = "l'app"});
+/// Come si sceglie una cartella: l'app (di norma con `file_selector`) mostra
+/// il selettore del sistema e restituisce il percorso, o `null` se l'utente
+/// annulla. [start] è la cartella da cui partire, se la si conosce.
+typedef PickFolder = Future<String?> Function(
+  BuildContext context, {
+  String? start,
+});
 
-  /// Il nome dell'app nelle frasi ("…a Stuff 'Accesso a tutti i file'").
-  final String appName;
-
-  // ---- comuni ---------------------------------------------------------------
-  String get cancel => 'Annulla';
-  String get browse => 'Sfoglia';
-  String get folder => 'Cartella';
-  String get useThisFolder => 'Usa questa cartella';
-
-  /// "oggi alle 09:12", "ieri alle 18:40", "lun 23 nov alle 08:05".
-  String when(DateTime at, DateTime now) => formatWhen(at, now);
-  String size(int bytes) => formatBytes(bytes);
-
-  // ---- selettore di cartelle -----------------------------------------------
-  String get internalStorage => 'Memoria interna';
-  String get newFolder => 'Nuova cartella';
-  String get newFolderName => 'Nome';
-  String get create => 'Crea';
-  String get parentFolder => 'Cartella superiore';
-  String get noSubfolders => 'Nessuna sottocartella.';
-  String useFolder(String name) => 'Usa "$name"';
-  String cannotReadFolder(Object e) =>
-      'Non riesco a leggere questa cartella: $e';
-  String cannotCreateFolder(Object e) => 'Non sono riuscito a crearla: $e';
-
-  // ---- accesso ai file (Android) ---------------------------------------------
-  String get storageTitle => "Serve l'accesso ai file";
-  String get storageBody =>
-      'I tuoi dati sono file normali in una cartella, la stessa che '
-      'sincronizzi con Syncthing. Per leggerli e scriverli Android chiede di '
-      'concedere a $appName "Accesso a tutti i file". Nella schermata che si '
-      "apre attiva l'interruttore e torna qui.";
-  String get storageButton => 'Concedi accesso';
-
-  // ---- backup ----------------------------------------------------------------
-  String get chooseBackupTitle => 'Ripristina un backup';
-  String get restore => 'Ripristina';
-  String restoreConfirmTitle(String when) => 'Ripristinare il backup di $when?';
-  String get restoreReplacing =>
-      'I file del backup sostituiscono quelli attuali, e Syncthing porterà il '
-      'cambiamento anche sugli altri dispositivi. Gli elementi creati dopo il '
-      'backup restano.\n\n'
-      'Prima del ripristino faccio un backup dello stato attuale, così puoi '
-      'tornare indietro.';
-  String restoreIntoEmpty(String? into) =>
-      'I dati del backup vengono scritti nella cartella dei dati'
-      '${into == null ? '' : ':\n\n$into'}\n\n'
-      'e Syncthing li porterà anche sugli altri dispositivi.';
-  String get mountWarning =>
-      'Se la cartella è su un disco o una partizione non montata, monta '
-      'prima il disco e premi "Riprova": altrimenti i file finirebbero nel '
-      'punto di mount e non sul disco.';
-
-  String get backupDirTitle => 'Cartella dei backup';
-  String get backupDirHelp =>
-      'Deve stare fuori dalla cartella dei dati. I backup già fatti restano '
-      'dove sono. Lascia vuoto per usare la cartella predefinita.';
-
-  String get autoBackup => 'Backup automatico';
-  String get autoBackupHint => 'Uno al giorno, solo se i dati sono cambiati';
-  String get backupNow => 'Fai un backup ora';
-  String get restoreEllipsis => 'Ripristina…';
-  String get changeFolderEllipsis => 'Cambia cartella…';
-  String get backupDone => 'Backup fatto';
-  String backupFailed(Object e) => 'Backup non riuscito: $e';
-  String restoreFailed(Object e) => 'Ripristino non riuscito: $e';
-  String restored(int files, int skipped) {
-    final extra = skipped == 0
-        ? ''
-        : ' ($skipped voci saltate perché non sono dati di $appName)';
-    return 'Ripristinati $files file$extra';
-  }
-
-  String get noBackupsYet => 'Nessun backup ancora';
-  String backupSummary(String lastWhen, int count, int kept) =>
-      'Ultimo: $lastWhen · $count backup (si tengono gli ultimi $kept)';
-  String get backupNote =>
-      'I backup restano su questo dispositivo, fuori dalla cartella '
-      'sincronizzata. Sono normali file .zip: si aprono anche senza $appName.';
-
-  // ---- ripristino da cartella vuota o non raggiungibile ----------------------
-  String get haveDataTitle => 'Hai già dei dati?';
-  String get haveDataHint =>
-      'Puoi ripristinarli da un backup invece di ricominciare.';
-  String get noBackupsFound => 'Nessun backup trovato in questa cartella.';
-  String lastBackupSummary(String lastWhen, int count) =>
-      'Ultimo backup: $lastWhen · $count in tutto.';
-  String get restoreFromBackup => 'Ripristina da un backup…';
-  String get changeBackupFolder => 'Cambia cartella dei backup…';
-
-  // ---- cartella non raggiungibile --------------------------------------------
-  String get unreachableTitle => 'Cartella non raggiungibile';
-  String unreachableBody(String reason) =>
-      '$reason Se si trova su una partizione o un disco esterno, controlla '
-      'che sia montato. Nessun dato è stato toccato; appena la cartella torna '
-      'disponibile $appName riparte da solo.';
-  String get retry => 'Riprova';
-  String get stillUnreachable => 'La cartella non è ancora raggiungibile';
-  String get chooseAnotherFolder => "Scegli un'altra cartella";
-  String get useAsNew => 'Usa come cartella nuova';
-  String get useAsNewTitle => 'Usare come cartella nuova?';
-  String useAsNewBody(String? dir) =>
-      'Verrà creata una struttura di $appName vuota in:\n\n${dir ?? ''}\n\n'
-      'Se la cartella è su un disco o una partizione non montata, i file '
-      'finirebbero nel punto di mount e non sul disco: in quel caso monta '
-      'prima il disco e premi Riprova.';
-  String get createNewFolder => 'Crea cartella nuova';
-
-  // ---- cambio della cartella dei dati ----------------------------------------
-  String get changeDataTitle => 'Cambia cartella dei dati';
-  String get changeDataHelp =>
-      'I dati attuali non vengono spostati né cancellati: restano dove sono. '
-      'Se la nuova cartella contiene già dati di $appName, vengono usati.';
-  String get newDataFolderLabel => 'Nuova cartella';
-  String get invalidFolder => 'Cartella non valida';
-}
+/// Come si sceglie un file di backup (uno zip): l'app mostra il selettore del
+/// sistema e restituisce il file, o `null` se l'utente annulla. [start] è la
+/// cartella da cui partire (quella dei backup).
+typedef PickBackupFile = Future<File?> Function(
+  BuildContext context, {
+  String? start,
+});
 
 /// Le icone usate dalle schermate. Per default quelle di Material; un'app con
 /// un proprio set (Stuff usa Fluent) passa le sue.
@@ -150,7 +45,8 @@ class SharedFoldersIcons {
 }
 
 /// Impostazioni delle schermate del kit. Tutte facoltative: senza niente si
-/// ottengono i testi italiani, le icone Material e i colori del tema.
+/// ottengono i testi italiani, le icone Material e i colori del tema, il
+/// selettore di cartelle interno su Android e nessuna scelta di file.
 class SharedFoldersConfig {
   const SharedFoldersConfig({
     this.strings = const SharedFoldersStrings(),
@@ -158,7 +54,30 @@ class SharedFoldersConfig {
     this.android = const SharedFoldersAndroid(),
     this.mutedColor,
     this.warnColor,
+    this.pickFolder,
+    this.pickBackupFile,
   });
+
+  /// Come [SharedFoldersConfig.new], con i testi in inglese ([appName] è il
+  /// nome dell'app nelle frasi). Non è `const`: il nome si sceglie a runtime.
+  factory SharedFoldersConfig.english({
+    String appName = 'the app',
+    SharedFoldersIcons icons = const SharedFoldersIcons(),
+    SharedFoldersAndroid android = const SharedFoldersAndroid(),
+    Color? mutedColor,
+    Color? warnColor,
+    PickFolder? pickFolder,
+    PickBackupFile? pickBackupFile,
+  }) =>
+      SharedFoldersConfig(
+        strings: SharedFoldersStringsEn(appName: appName),
+        icons: icons,
+        android: android,
+        mutedColor: mutedColor,
+        warnColor: warnColor,
+        pickFolder: pickFolder,
+        pickBackupFile: pickBackupFile,
+      );
 
   static const SharedFoldersConfig defaults = SharedFoldersConfig();
 
@@ -171,6 +90,24 @@ class SharedFoldersConfig {
 
   /// Colore degli avvisi; per default `error` del tema.
   final Color? warnColor;
+
+  /// Il selettore di cartelle dell'app (di norma `file_selector`:
+  /// `getDirectoryPath`). Se c'è, il pulsante "Sfoglia" compare **su tutte le
+  /// piattaforme** e sostituisce il selettore interno (che resta, per Android,
+  /// quando manca). Senza, "Sfoglia" compare solo su Android.
+  final PickFolder? pickFolder;
+
+  /// Il selettore di file dell'app (di norma `file_selector`: `openFile` con
+  /// il tipo `zip`). Se c'è, le schede di backup offrono "Ripristina da un
+  /// file…", per ripristinare uno zip che sta **fuori** dalla cartella dei
+  /// backup (un backup di un'altra versione dell'app, copiato da un altro
+  /// computer). Il ripristino è lo stesso di quello normale: stessa conferma,
+  /// stesso backup di sicurezza, stessi controlli sullo zip. Senza, il
+  /// pulsante non compare.
+  final PickBackupFile? pickBackupFile;
+
+  /// Il pulsante "Sfoglia" ha un selettore a cui dare il lavoro?
+  bool get canBrowse => pickFolder != null || android.available;
 
   Color muted(BuildContext context) =>
       mutedColor ?? Theme.of(context).colorScheme.onSurfaceVariant;

@@ -1,5 +1,82 @@
 # Cambiamenti
 
+## 0.3.0 — correzioni e aggiunte dalle prove di Fermento
+
+Solo aggiunte e correzioni compatibili: le app ferme a `v0.2.0` (o `v0.1.0`)
+continuano a funzionare senza toccare niente. `FolderHost` non ha membri nuovi
+(un'app che lo dichiara con `implements` compila come prima).
+
+**Correzioni (`shared_folders_core`)**
+
+- `AtomicFile`: la rinomina viene **ritentata** (5 tentativi, attesa 40 ms × n;
+  `renameAttempts`/`renameWait`, o `attempts:`/`wait:` per chiamata): su Windows un
+  file aperto da antivirus o Syncthing fa fallire la rinomina per pochi istanti.
+  La pulizia del temporaneo non lancia mai e **non nasconde** l'errore originale
+  (prima, una `delete` fallita lo sostituiva). Vale per `writeBytes` e
+  `writeString`. I guasti si simulano con i parametri `renameFile`/`deleteFile`
+  (solo per i test).
+- `FolderSession`: l'osservatore delle cartelle dava un errore non gestito
+  (`onError` mancante: eccezione non gestita che fa cadere l'app). Ora si butta
+  l'osservatore, si guarda subito la cartella (sparita → «non raggiungibile») e un
+  nuovo osservatore parte al giro successivo. Se l'osservatore non parte
+  (`FileSystemException`, limiti del sistema) si va avanti con la sola impronta
+  (`isWatching`); se non parte perché la cartella è appena sparita, «non
+  raggiungibile». Una riapertura che fallisce a ogni giro non riaccende più
+  l'interfaccia ogni 5 secondi.
+- `FolderWatcher`: su Linux cancellare una cartella osservata chiudeva il flusso
+  in silenzio: ora emette un errore (uno solo per guasto) e `failed` diventa
+  vero. `start()` o riesce del tutto o non lascia osservazioni a metà. La classe è
+  ora `base` (i test la sostituiscono con una finta).
+- `FolderSession.restoreBackup` e `restoreIntoNewFolder` controllano lo zip
+  **prima** di toccare qualcosa: non è uno zip → `FormatException`; non contiene
+  documenti dell'app → `NothingToRestoreException`; in entrambi i casi niente
+  backup di sicurezza e niente cartella creata.
+- `PathTools.isInside` confronta anche i percorsi reali (collegamenti simbolici,
+  giunzioni; se il percorso non esiste si risolve la parte che esiste) e il
+  prefisso `\\?\` di Windows; basta uno dei due confronti per dire «dentro».
+- `DeviceDirs.exportDir` su Windows usa `%USERPROFILE%\Downloads` solo se esiste,
+  altrimenti il profilo (come già su Linux). Limiti documentati: Download
+  spostato (registro) e Documenti di OneDrive (`suggestedDataDir` non usa
+  Documenti).
+
+**Aggiunte (`shared_folders_core`)**
+
+- `PathTools.isValidFolderName` (regole di Windows su tutti i sistemi: caratteri
+  vietati e di controllo, `.`/spazio finale, `CON`/`NUL`/`COM1`… anche con
+  estensione) e `PathTools.firstInvalidNewSegment` (per i percorsi scritti a
+  mano: giudica solo gli elementi che non esistono ancora). Usate da
+  `chooseDataDir` e `setBackupDir` (`FolderMessages.invalidFolderName`).
+- `StIgnore.ensure`: crea `.stignore` **solo se manca**, con `.*.tmp-*` e le righe
+  dell'app; non sovrascrive mai, non lancia mai. `FolderSession(stignoreLines:)`
+  lo fa a ogni apertura (con `null`, il predefinito, non tocca niente).
+- `BackupInfo.ofFile` e `BackupService.countRestorable`: ripristino da uno zip
+  qualunque (fuori dalla cartella dei backup).
+- Inglese: `FolderMessagesEn` (implementa `FolderMessages`: non compila se manca
+  una frase), `KitLanguage` e `FolderMessages.forLanguage`, `formatWhenEn`,
+  `formatBytesEn`. L'italiano resta la lingua predefinita.
+- `FolderSession(watcherFactory:)` (solo per i test).
+
+**`shared_folders_flutter`**
+
+- `SharedFoldersConfig.pickFolder`: «Sfoglia» su tutte le piattaforme, al posto
+  del selettore interno (`chooseFolder` fa la scelta). `pickBackupFile`:
+  «Ripristina da un file…» in `BackupSettingsCard` e `RestoreCard` (stessa
+  conferma, stesso backup di sicurezza, stessi controlli del ripristino normale).
+  Il kit non importa `file_selector`: lo passa l'app. Senza i ganci non cambia
+  niente.
+- «Nuova cartella» del selettore e i dialoghi dei percorsi rifiutano i nomi non
+  validi (`SharedFoldersStrings.invalidFolderName`).
+- `SharedFoldersStringsEn` e `SharedFoldersConfig.english(...)`;
+  `SharedFolderController.create(language:, stignoreLines:)`. I testi sono in
+  `strings.dart`, senza Flutter. Gli errori del nucleo si traducono in
+  `SharedFoldersStrings.explain` (in italiano non si vede più
+  «FormatException:»).
+- Prove dei testi: `test/strings_test.dart` (9).
+
+**Non verificato**: Windows (rinomina ritentata, errori dell'osservatore, nomi
+corti 8.3 e `\\?\`, Download/OneDrive) e le schermate Flutter (mai mostrate né
+toccate: solo analisi statica).
+
 ## 0.2.0 — tappa 2: logica della cartella e pacchetto Flutter
 
 Solo aggiunte: le app ferme a `v0.1.0` continuano a funzionare (Stuff è ancora lì).

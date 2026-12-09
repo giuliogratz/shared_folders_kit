@@ -15,10 +15,12 @@ vecchi). Prima di cominciare: [PLAYBOOK.md](PLAYBOOK.md), poi
 
 ## Ordine consigliato (per ciascuna app)
 
-1. **Il kit è pubblicato?** Il tag `v0.2.0` deve esistere su GitHub
+1. **Il kit è pubblicato?** Il tag `v0.3.0` deve esistere su GitHub
    (INTEGRAZIONE §0). Repository privato: serve `KIT_TOKEN` (§2).
 2. **Dipendenze**: `shared_folders_core` e `shared_folders_flutter` con lo
-   stesso `ref` (INTEGRAZIONE §1).
+   stesso `ref` (INTEGRAZIONE §1). Dalla 0.3.0: rinomina ritentata su Windows,
+   `.stignore`, nomi di cartella validi, ripristino da un file e inglese sono già
+   nel kit (CHANGELOG).
 3. **Il layout dei dati** (INTEGRAZIONE §4): quali sottocartelle e quali file
    sono dati *dell'app*. È la decisione più importante: scrivila con calma,
    perché da lei dipendono backup, impronta e osservatore.

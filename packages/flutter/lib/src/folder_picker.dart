@@ -6,6 +6,18 @@ import 'package:shared_folders_core/shared_folders_core.dart';
 import 'config.dart';
 import 'material.dart';
 
+/// Sceglie una cartella: con il selettore dell'app
+/// (`SharedFoldersConfig.pickFolder`, di norma quello del sistema) se c'è,
+/// altrimenti con quello interno ([pickFolder], solo Android).
+///
+/// Restituisce il percorso scelto, o `null` se si annulla.
+Future<String?> chooseFolder(BuildContext context, {String? start}) {
+  final hook = SharedFolders.of(context, listen: false).pickFolder;
+  return hook != null
+      ? hook(context, start: start)
+      : pickFolder(context, start: start);
+}
+
 /// Sceglie una cartella sfogliando la memoria del telefono. Android non offre
 /// un selettore che dia un percorso vero (quello di sistema restituisce
 /// indirizzi `content://`, che Syncthing e le app del kit non usano), quindi
@@ -114,7 +126,14 @@ class _FolderPickerPageState extends State<FolderPickerPage> {
     final text = name.text.trim();
     // il campo si libera dopo il dialogo, non mentre si sta ancora chiudendo
     name.dispose();
-    if (ok != true || text.isEmpty || text.contains('/')) return;
+    if (ok != true || text.isEmpty || !mounted) return;
+    // le cartelle si sincronizzano anche con Windows: stesse regole ovunque
+    if (!PathTools.isValidFolderName(text)) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(s.invalidFolderName(text))));
+      return;
+    }
     try {
       await Directory('$_dir/$text').create();
       _go('$_dir/$text');

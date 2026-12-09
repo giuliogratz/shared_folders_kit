@@ -33,11 +33,32 @@ Vale anche per il **ripristino** da backup: il primo ripristino di Stuff scrivev
 `nota.md.restore-tmp` (non nascosto) e poteva farsi vedere da Syncthing. Ora
 passa da `AtomicFile`.
 
-*(Non verificato)* Su Windows, rinominare sopra un file che un altro programma ha
-aperto in lettura può fallire (violazione di condivisione). Nell'uso quotidiano
-di Stuff non è mai emerso, ma è la prima cosa da sospettare se un salvataggio
-fallisce a caso su Windows: l'app deve gestire l'errore di scrittura (messaggio
-e nuovo tentativo), non ignorarlo.
+Su Windows, rinominare sopra un file che un altro programma ha aperto (antivirus,
+indicizzazione, Syncthing che lo sta leggendo) fallisce con «accesso negato» o
+«violazione di condivisione», di solito per pochi istanti. `AtomicFile` ritenta
+la rinomina **5 volte, aspettando 40 ms × n** (40, 80, 120, 160: meno di mezzo
+secondo nel caso peggiore; si cambia con `AtomicFile.renameAttempts` e
+`renameWait`, o per una sola chiamata con `attempts:` e `wait:`). Se alla fine
+ancora non riesce lancia l'errore **originale**; il temporaneo si toglie in modo
+che non possa mai nascondere quell'errore (se anche la cancellazione fallisce, il
+temporaneo resta: è nascosto, e lo si può ignorare). L'app deve comunque gestire
+l'errore di scrittura (messaggio e nuovo tentativo), non ignorarlo.
+
+*(Non verificato)* I tentativi sono provati con una rinomina finta che fallisce
+(Linux); **su Windows non ho potuto provare né l'errore vero né se 5 tentativi
+bastano**. Se un salvataggio fallisce ancora a caso, alza `renameAttempts`.
+
+**`.stignore`.** I temporanei durano un istante, ma se Syncthing li vede in quel
+momento li copia sugli altri dispositivi, e se l'app si interrompe prima della
+rinomina restano per sempre. Con `FolderSession.stignoreLines` (o
+`SharedFolderController.create(stignoreLines: …)`) la sessione crea, **solo se
+manca**, il file `.stignore` nella cartella dei dati con la riga `.*.tmp-*` (più
+quelle che l'app aggiunge). Non lo sovrascrive mai e non lancia mai: un
+`.stignore` scritto a mano resta com'è, anche senza quella riga. `.stignore` non
+viene mai sincronizzato, quindi va creato su ogni dispositivo: per questo lo fa
+l'app a ogni apertura. Non è un dato dell'app (nascosto: né `FolderSignature` né i
+backup né `FolderProbe` lo contano). Se l'utente lo cancella apposta, torna al
+prossimo avvio.
 
 ### R2. Ignorare ciò che non è un tuo documento, segnalare i conflitti
 `SyncNames` + `DataLayout.isData`:
@@ -87,6 +108,19 @@ un backup** (vedi R5).
 2. **`FolderSignature` confrontata ogni ~5 secondi** — economica (solo `stat`),
    dice *se* è cambiato qualcosa. È quella che garantisce che prima o poi ci si
    accorga di tutto.
+
+   Se l'osservatore del sistema si ferma (cartella cancellata o spostata,
+   risorse esaurite) il flusso `FolderWatcher.changes` emette un **errore**:
+   `FolderSession` lo gestisce (senza, sarebbe un'eccezione non gestita che fa
+   cadere l'app), butta l'osservatore, guarda subito la cartella (sparita →
+   «non raggiungibile»; presente → rilettura se serve) e **ne riavvia uno nuovo
+   al giro successivo**. Se l'osservatore non parte (limite di inotify…) si va
+   avanti con la sola firma, con qualche secondo di ritardo (`isWatching` dice se
+   gli eventi arrivano). Su Linux cancellare una cartella osservata chiude il
+   flusso senza un errore: il kit lo trasforma in un errore. *(Non verificato su
+   Windows: lì il sistema può rifiutarsi di cancellare una cartella osservata, e
+   «Directory watcher closed unexpectedly» è l'errore atteso; il comportamento è
+   lo stesso.)*
 3. **Rilettura completa all'avvio e quando l'app torna in primo piano.**
 
 Due trappole di ricarica, entrambe capitate in Stuff:
@@ -118,12 +152,25 @@ Due trappole di ricarica, entrambe capitate in Stuff:
   ore, controllo ogni ora, solo se i dati sono cambiati (`createIfChanged`);
   mai per disturbare l'utente (gli errori si ignorano e si riprova dopo).
 - **Il ripristino non cancella**: sovrascrive i file con lo stesso nome e lascia
-  gli altri (per un ripristino pulito, una cartella vuota). Salta e segnala le
+  gli altri (per un ripristino pulito, una cartella vuota). Un'app che vuole una
+  cartella *identica* al backup deve cancellare lei i file in più: non è nel kit. Salta e segnala le
   voci con percorsi pericolosi (`../`), non pertinenti al layout o con CRC
   sbagliato, senza fermarsi.
 - **Prima di ripristinare sopra dati esistenti, fai un backup dello stato
   attuale** (così anche il ripristino si annulla). Con la cartella vuota non c'è
   nulla da proteggere.
+- **Ripristino da un file qualunque.** Un backup può stare fuori dalla cartella dei
+  backup (copiato da un altro computer, o fatto da una versione precedente
+  dell'app con un nome diverso). Si apre con un selettore di file dell'app
+  (`SharedFoldersConfig.pickBackupFile`) e si trasforma con `BackupInfo.ofFile`;
+  poi è un ripristino normale (`restoreBackup`: stessa conferma, stesso backup di
+  sicurezza, stessi controlli: solo i documenti del layout). Prima di toccare
+  qualcosa la sessione controlla lo zip (`BackupService.countRestorable`): se non
+  è uno zip lancia `FormatException`, se non contiene documenti dell'app
+  `NothingToRestoreException`, **senza** backup di sicurezza né modifiche. Il kit
+  **non** elenca i vecchi nomi (`FermentoRecipes_*.zip`): `list` riconosce solo
+  `<prefisso><aaaammggHHMMSS>.zip`. Se servono, o si rinominano, o li apre
+  l'utente con «Ripristina da un file…».
 - **Il ripristino deve essere raggiungibile proprio dove serve**: nella schermata
   "cartella vuota" e in quella "cartella non raggiungibile". Senza, l'utente con i
   dati spariti deve cambiare cartella e arrangiarsi (è la richiesta da cui è nata
@@ -166,6 +213,32 @@ Due trappole di ricarica, entrambe capitate in Stuff:
 
 Alla chiusura o al cambio di cartella: ferma il watcher *prima* di aprire il nuovo
 percorso, e non fare backup mentre una lettura o un ripristino sono in corso.
+
+### R8. Nomi di cartella e percorsi, su tutti i sistemi
+- **`PathTools.isValidFolderName(nome)`**: le regole più severe fra Linux, Android
+  e Windows, uguali ovunque (la cartella finisce sincronizzata anche su Windows):
+  non vuoto, né `.` né `..`; nessuno fra `\ / : * ? " < > |` e nessun carattere di
+  controllo; non finisce con `.` o spazio; non è `CON`, `PRN`, `AUX`, `NUL`,
+  `COM1`–`COM9`, `LPT1`–`LPT9` (con o senza estensione, in ogni combinazione di
+  maiuscole). Lo usano il selettore interno («Nuova cartella») e, per i percorsi
+  scritti a mano, `PathTools.firstInvalidNewSegment`: giudica solo gli elementi
+  **che non esistono ancora** (le radici e le cartelle già create no), ed è
+  chiamata da `chooseDataDir`, `setBackupDir` e dai due dialoghi.
+- **`PathTools.isInside`** confronta i percorsi **due volte**: come scritti e come
+  sono davvero sul disco (collegamenti simbolici e giunzioni risolti; se il
+  percorso non esiste ancora si risolve la parte che esiste). Basta uno dei due
+  «dentro» per rifiutare: una cartella dei backup che è un collegamento verso i
+  dati verrebbe sincronizzata. Il prefisso `\\?\` di Windows si toglie
+  (`PathTools.normalize`). *(Non verificato su Windows: i nomi corti 8.3
+  (`PROGRA~1`) dovrebbero essere espansi da `resolveSymbolicLinksSync`, ma non
+  l'ho potuto provare.)*
+- **Cartelle di Windows** (`DeviceDirs`): `exportDir` usa `%USERPROFILE%\Downloads`
+  **se esiste**, altrimenti il profilo. Limite noto: se l'utente ha spostato
+  «Download» (proprietà della cartella, o il «backup cartelle» di OneDrive) il
+  percorso vero sta nel registro e il kit non lo legge: si esporta comunque in
+  `Downloads` del profilo. `suggestedDataDir` propone `%USERPROFILE%\<Nome>`,
+  **non** «Documenti» (che OneDrive può spostare nel cloud): una cartella
+  sincronizzata da OneDrive *e* da Syncthing darebbe conflitti.
 
 ## 3. Cosa decide l'app, non il kit
 - Il **formato** dei documenti e le sue migrazioni.
