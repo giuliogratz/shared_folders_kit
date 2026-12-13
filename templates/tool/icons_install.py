@@ -4,6 +4,8 @@
     python3 tool/icons_install.py            # Windows: sostituisce app_icon.ico
     python3 tool/icons_install.py --linux    # Linux: installa icona e voce di menu
                                              # per l'utente (~/.local/share)
+    python3 tool/icons_install.py --check    # controlla solo che i file icona ci siano
+                                             # (i workflow lo fanno prima di compilare)
 
 Parametri: `--app DIR`, `--name "Nome"` (nome nel menu), `--comment "..."`,
 `--categories "Office;"`, `--exec PERCORSO`.
@@ -32,6 +34,30 @@ from pathlib import Path
 from app_paths import display_name, fail, find_app, pubspec_name
 
 SIZES = (512, 256, 128, 64, 48, 32)
+
+
+def expected(slug: str) -> list[str]:
+    return [f"{slug}.ico", *(f"{slug}_{s}.png" for s in SIZES)]
+
+
+def check(app: Path, slug: str) -> list[str]:
+    """I problemi trovati nelle icone (lista vuota = tutto a posto)."""
+    icons = app / "assets" / "icon"
+    have = sorted(p.name for p in icons.iterdir() if p.is_file()) if icons.is_dir() else []
+    missing = [n for n in expected(slug) if n not in have]
+    if not missing:
+        return []
+    problems = [f"mancano in assets/icon/: {', '.join(missing)}"]
+    lower = {n.lower(): n for n in have}
+    wrong_case = [f"{lower[n.lower()]} (serve {n})" for n in missing if n.lower() in lower]
+    if wrong_case:
+        problems.append("ci sono con le maiuscole sbagliate (su Linux conta la differenza): "
+                        + ", ".join(wrong_case))
+    problems.append("ci sono: " + (", ".join(have) if have else "niente (la cartella non esiste o è vuota)"))
+    problems.append(f"i nomi vengono dal `name:` del pubspec («{slug}»). Genera le icone con "
+                    "`python3 tool/make_icons.py` e metti in Git la cartella assets/icon/ "
+                    "(la CI non le genera: le prende dal repository; controlla anche .gitignore).")
+    return problems
 
 
 def windows(app: Path, slug: str) -> Path:
@@ -80,6 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--app", help="cartella dell'app (con pubspec.yaml); default: quella attuale")
     ap.add_argument("--linux", action="store_true", help="installa icona e voce di menu (Linux)")
+    ap.add_argument("--check", action="store_true", help="controlla solo che i file icona ci siano")
     ap.add_argument("--exec", type=Path, help="percorso dell'eseguibile per la voce di menu")
     ap.add_argument("--name", help="nome nel menu; default: il nome del pubspec con la maiuscola")
     ap.add_argument("--comment", default="", help="descrizione breve nel menu")
@@ -87,6 +114,12 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     app = find_app(a.app)
     slug = pubspec_name(app)
+    if a.check:
+        problems = check(app, slug)
+        if problems:
+            fail("icone non pronte.\n  - " + "\n  - ".join(problems))
+        print(f"icone a posto ({len(expected(slug))} file per «{slug}»)")
+        return 0
     if a.linux:
         exe = (a.exec or app / "build" / "linux" / "x64" / "release" / "bundle" / slug).resolve()
         desktop = linux(app, slug, a.name or display_name(slug), a.comment, a.categories, exe)

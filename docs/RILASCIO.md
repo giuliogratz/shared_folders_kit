@@ -7,8 +7,10 @@ Gli script e i workflow sono quelli di Stuff, resi generici.
 > **Cosa è verificato e cosa no.** Gli script Python (chiave, id e firma, icone,
 > installazione) hanno prove su progetti finti; i workflow renderizzati sono
 > YAML validi e coincidono con quelli di Stuff salvo i parametri. **Per le nuove
-> app non sono mai partiti su GitHub**: se qualcosa non torna, l'errore è
-> probabilmente lì. Stuff li usa già.
+> app non sono mai partiti su GitHub da qui**: le prime release di Granaio hanno
+> mostrato tre errori, ora corretti e descritti in «Se la release fallisce». Il
+> passo `unzip` del job Windows è provato solo su Linux (la logica), non su un
+> runner Windows vero.
 
 ## 1. Installare gli strumenti nell'app (una volta)
 
@@ -52,9 +54,13 @@ python3 tool/icons_install.py               # Windows
 
 Produce `assets/icon/<nome>_<n>.png`, `<nome>.ico` e `android_overlay/res/`
 (icone per ogni densità + icona adattiva: il disegno al 66% sopra una tinta
-unita). **I file prodotti vanno nel repository**. Se non hai icone da
-mettere, il workflow di release si ferma al passo di Linux/Windows: togli quei
-passaggi o aggiungi un'icona.
+unita). **I file prodotti vanno nel repository** (la CI non li genera: li legge
+da `assets/icon/`; controlla che `.gitignore` non li escluda). I nomi usano il
+`name:` del pubspec, **in minuscolo** (`granaio_512.png`, non `Granaio_512.png`:
+su Linux la differenza conta). Il workflow lo controlla all'inizio dei job
+Windows e Linux (`python3 tool/icons_install.py --check`) e, se manca qualcosa,
+dice cosa e dove, prima di scaricare Flutter. Se non hai icone da mettere,
+aggiungi almeno un PNG master e lancia `make_icons.py`.
 
 ## 3. L'identificativo (una volta, **prima** di usare l'app davvero)
 
@@ -141,6 +147,48 @@ L'app dipende dal kit con una dipendenza `git:` a un tag (vedi
 * **Linux:** `tar xzf <nome>-vX-linux-x64.tar.gz`, sposta la cartella dove vuoi
   tenerla (per esempio `~/.local/opt/`), poi `./<nome>-linux-x64/install.sh`:
   aggiunge l'app al menu con la sua icona.
+
+## Se la release fallisce
+
+Gli errori visti finora, con la causa e il rimedio. Per portare in un'app **già
+integrata** le correzioni del kit: dal repository del kit,
+`python3 tool/scaffold_app.py /percorso/app --app-id <id> --force` (sostituisce
+workflow e script con le versioni nuove: guarda poi `git diff`; se avevi
+modificato a mano i workflow, riporta le tue modifiche).
+
+**Windows: `setup.sh: line 54: unzip: command not found`** (nel passo
+«Run setup script» di `subosito/flutter-action`, codice 127)
+Non dipende dall'app né dall'integrazione: dall'immagine Windows di GitHub del
+7 dicembre 2026 (versione 20261207.335.1) `unzip` non è più nel PATH di Git Bash,
+e `flutter-action` lo usa per decomprimere Flutter. Vale per qualunque
+workflow che lo usa; fissare `windows-2022` non basta (anche quell'immagine è
+colpita, secondo la segnalazione a GitHub). Dalla 0.3.1 il job Windows ha un passo
+«unzip per Git Bash» prima di `flutter-action`: se `unzip` c'è non fa niente,
+altrimenti mette nel PATH un sostituto minimo (usa `7z`, poi Python, poi
+PowerShell) e lo prova subito. Quando GitHub rimette `unzip` il passo resta
+innocuo; puoi toglierlo.
+
+**Android: `non trovo \`signingConfig = signingConfigs.getByName("debug")\``**
+`android_release.py` (fino alla 0.3.0) cercava quella riga esatta nel blocco
+`release` di `android/app/build.gradle.kts`. Se `android/` è già nel repository
+e il file è stato toccato (a mano, da un assistente, dalla guida di Flutter sulla
+firma), la riga non c'è più. Dalla 0.3.1 lo script sostituisce la riga
+`signingConfig = ...` del blocco `release` qualunque cosa contenga, la aggiunge
+se manca, toglie un blocco `signingConfigs` scritto a mano che definisce già
+«release» (e lo dice con «nota:»), e se proprio non capisce il file lo lascia
+com'è e mostra il blocco `buildTypes`.
+
+**Linux: `cp: cannot stat 'assets/icon/<nome>_*.png'`**
+Le icone non sono nel repository, o si chiamano in un altro modo: il workflow
+cerca `assets/icon/<name del pubspec>_<n>.png`. Dalla 0.3.1 `icons_install.py
+--check` lo scopre all'inizio del job e dice cosa manca, cosa c'è e se è solo una
+questione di maiuscole. Rimedio: `python3 tool/make_icons.py`, poi `git add
+assets/icon` (e `.gitignore` permettendo).
+
+**`flutter create --project-name Granaio` non parte / nomi con la maiuscola**
+Il `name:` del pubspec è il nome del pacchetto Dart: minuscole, cifre e `_`.
+`scaffold_app.py` dalla 0.3.1 rifiuta un nome diverso. Il nome mostrato
+(«Granaio») si imposta a parte, con `--name`.
 
 ## Limiti noti
 

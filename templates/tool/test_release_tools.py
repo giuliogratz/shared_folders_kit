@@ -151,6 +151,138 @@ class ReleaseTest(Tmp):
         self.assertEqual(before.count("signingConfigs {"), 1)
         self.assertEqual(before.count("import java.util.Properties"), 1)
 
+    # --- file già toccato da altri: il caso reale che ha rotto la release di un'app ---------
+
+    def fix(self, release_body: str, extra: str = "", before_build_types: str = "") -> tuple[int, str, str]:
+        """Esegue lo script su un build.gradle.kts con il blocco release dato; (codice, output, file)."""
+        gradle = GRADLE.replace(
+            """    buildTypes {
+        release {
+            // TODO: Add your own signing config for the release build.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+""",
+            before_build_types + "    buildTypes {\n        release {\n" + release_body + "        }\n" + extra + "    }\n",
+        )
+        self.assertNotEqual(gradle, GRADLE)
+        app = make_app(self.root / f"app{len(list(self.root.iterdir()))}", gradle=gradle)
+        code, out = run(android_release.main, "--app", str(app))
+        return code, out, self.gradle(app)
+
+    def assert_firma_del_kit(self, g: str) -> None:
+        self.assertEqual(g.count(android_release.RELEASE_SIGNING), 1, g)
+        self.assertEqual(g.count('create("release")'), 1, g)
+        self.assertNotIn('signingConfigs["debug"]', g)
+        self.assertNotIn("signingConfigs.debug", g)
+
+    def test_firma_scritta_a_mano_con_release(self) -> None:
+        # come nella guida di Flutter: signingConfigs { create("release") } + getByName("release")
+        hand = """    signingConfigs {
+        create("release") {
+            keyAlias = keystoreProperties["keyAlias"] as String
+            storeFile = keystoreProperties["storeFile"]?.let { file(it) }
+        }
+    }
+"""
+        code, out, g = self.fix('            signingConfig = signingConfigs.getByName("release")\n',
+                                before_build_types=hand)
+        self.assertEqual(code, 0, out)
+        self.assert_firma_del_kit(g)
+        self.assertNotIn("keystoreProperties", g, "il blocco scritto a mano è stato tolto")
+        self.assertIn("tolto il blocco", out)
+        self.assertIn('signingConfig = signingConfigs.getByName("release")` sostituito', out)
+
+    def test_firma_in_altre_forme(self) -> None:
+        for line in ('signingConfig = signingConfigs["debug"]', "signingConfig = signingConfigs.debug",
+                     'signingConfig=signingConfigs.getByName( "debug" )  // prova',
+                     "signingConfig = null"):
+            with self.subTest(line):
+                code, out, g = self.fix(f"            {line}\n")
+                self.assertEqual(code, 0, out)
+                self.assert_firma_del_kit(g)
+
+    def test_firma_di_una_versione_precedente_dello_script(self) -> None:
+        old = 'signingConfig = if (ks.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")'
+        code, out, g = self.fix(f"            {old}\n")
+        self.assertEqual(code, 0, out)
+        self.assert_firma_del_kit(g)
+        self.assertNotIn("ks.exists", g)
+
+    def test_firma_su_piu_righe(self) -> None:
+        body = """            signingConfig = if (rootProject.file("key.properties").exists()) {
+                signingConfigs.getByName("release")
+            } else
+                signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+"""
+        code, out, g = self.fix(body)
+        self.assertEqual(code, 0, out)
+        self.assert_firma_del_kit(g)
+        self.assertIn("isMinifyEnabled = true", g, "le righe dopo l'istruzione restano")
+        self.assertNotIn("} else", g, "niente resti della condizione scritta a mano")
+        self.assertEqual(g.count('getByName("debug")'), 1, "solo quello della riga del kit")
+
+    def test_firma_assente_nel_blocco_release(self) -> None:
+        code, out, g = self.fix("            isMinifyEnabled = true\n")
+        self.assertEqual(code, 0, out)
+        self.assert_firma_del_kit(g)
+        self.assertIn("isMinifyEnabled = true", g)
+        self.assertIn("mancava `signingConfig`", out)
+
+    def test_blocco_release_assente(self) -> None:
+        gradle = GRADLE.replace(
+            """        release {
+            // TODO: Add your own signing config for the release build.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+""", "        debug {\n            isDebuggable = true\n        }\n")
+        app = make_app(self.root / "app", gradle=gradle)
+        code, out = run(android_release.main, "--app", str(app))
+        self.assertEqual(code, 0, out)
+        g = self.gradle(app)
+        self.assert_firma_del_kit(g)
+        self.assertIn("isDebuggable = true", g)
+        self.assertIn("mancava il blocco `release", out)
+
+    def test_parentesi_graffe_in_commenti_e_stringhe(self) -> None:
+        body = """            // blocco { finto
+            val nota = "chiude } presto"
+            signingConfig = signingConfigs.getByName("debug")
+            /* altra } */
+"""
+        code, out, g = self.fix(body, extra="        debug {\n            isDebuggable = true\n        }\n")
+        self.assertEqual(code, 0, out)
+        self.assert_firma_del_kit(g)
+        self.assertIn("isDebuggable = true", g)
+        # e ripetendo lo script non cambia più niente
+        again = self.root / "again"
+        make_app(again, gradle=g)
+        code, out = run(android_release.main, "--app", str(again))
+        self.assertEqual(code, 0, out)
+        self.assertIn("già a posto", out)
+        self.assertEqual((again / "android/app/build.gradle.kts").read_text(encoding="utf-8"), g)
+
+    def test_forma_irriconoscibile_mostra_il_blocco_e_non_scrive(self) -> None:
+        # una seconda definizione di «release» fuori da un blocco signingConfigs: non si sa come
+        # toglierla, e due definizioni farebbero fallire Gradle
+        gradle = GRADLE.replace("    buildTypes {", '    signingConfigs.create("release")\n\n    buildTypes {')
+        app = make_app(self.root / "app", gradle=gradle)
+        before = self.gradle(app)
+        code, out = run(android_release.main, "--app", str(app))
+        self.assertEqual(code, 1)
+        self.assertIn("buildTypes", out)
+        self.assertIn("signingConfig", out)
+        self.assertEqual(self.gradle(app), before, "con un errore il file resta com'era")
+
+    def test_senza_build_types_mostra_il_blocco_android(self) -> None:
+        gradle = GRADLE.replace("    buildTypes {", "    xbuildTypes {")
+        app = make_app(self.root / "app", gradle=gradle)
+        code, out = run(android_release.main, "--app", str(app))
+        self.assertEqual(code, 1)
+        self.assertIn("buildTypes", out)
+        self.assertIn("namespace", out, "mostra l'inizio del blocco android per capire")
+
     def test_senza_app_id_avvisa_dell_id_di_esempio(self) -> None:
         app = make_app(self.root)
         code, out = run(android_release.main, "--app", str(app))
@@ -285,6 +417,41 @@ class IconsInstallTest(Tmp):
         code, out = run(icons_install.main, "--app", str(app))
         self.assertEqual(code, 1)
         self.assertIn("flutter create", out)
+
+    def test_check_a_posto(self) -> None:
+        app = make_app(self.root / "app")
+        self.icons(app)
+        code, out = run(icons_install.main, "--app", str(app), "--check")
+        self.assertEqual(code, 0, out)
+        self.assertIn("a posto", out)
+
+    def test_check_senza_cartella_o_con_file_mancanti(self) -> None:
+        app = make_app(self.root / "app")
+        code, out = run(icons_install.main, "--app", str(app), "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("fermento.ico", out)
+        self.assertIn("non esiste o è vuota", out)
+        self.assertIn("make_icons.py", out)
+        self.assertIn(".gitignore", out)
+        self.icons(app)
+        (app / "assets/icon/fermento_64.png").unlink()
+        code, out = run(icons_install.main, "--app", str(app), "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("fermento_64.png", out)
+        self.assertNotIn("fermento_32.png,", out.split("ci sono:")[0], "elenca solo ciò che manca")
+
+    def test_check_maiuscole_sbagliate(self) -> None:
+        # il caso reale: nel workflow «Granaio», sul disco `granaio_*` (Windows non vede la differenza)
+        app = make_app(self.root / "app", name="Granaio")
+        d = app / "assets" / "icon"
+        d.mkdir(parents=True)
+        (d / "granaio.ico").write_bytes(b"ICO")
+        for s in icons_install.SIZES:
+            (d / f"granaio_{s}.png").write_bytes(b"PNG")
+        code, out = run(icons_install.main, "--app", str(app), "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("maiuscole sbagliate", out)
+        self.assertIn("granaio.ico (serve Granaio.ico)", out)
 
     def test_linux(self) -> None:
         app = make_app(self.root / "app")

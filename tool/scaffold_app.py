@@ -87,6 +87,13 @@ def rel_posix(target: Path, start: Path) -> str:
 def values_for(repo: Path, app_dir: str, a: argparse.Namespace) -> dict[str, str]:
     app = (repo / app_dir).resolve()
     slug = pubspec_name(app)
+    if not re.fullmatch(r"[a-z_][a-z0-9_]*", slug):
+        raise ScaffoldError(
+            f"il nome dell'app nel pubspec è «{slug}»: per Flutter (`flutter create --project-name`) "
+            "un nome di pacchetto è fatto solo di minuscole, cifre e _ (per esempio `granaio`). "
+            "Con le maiuscole la CI si rompe e su Linux i file delle icone non si trovano "
+            "(Linux distingue maiuscole e minuscole, Windows no). Cambia `name:` nel pubspec "
+            "(e gli `import 'package:...'` che lo usano) prima di continuare.")
     parts = a.app_id.split(".")
     if parts[-1] != slug:
         print(f"attenzione: l'id termina con «{parts[-1]}», il nome dell'app è «{slug}». "

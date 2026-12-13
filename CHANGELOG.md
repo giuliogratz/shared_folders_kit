@@ -1,5 +1,43 @@
 # Cambiamenti
 
+## 0.3.1 — la prima release di Granaio ha rotto tre cose negli strumenti di rilascio
+
+Nessun cambiamento nei pacchetti Dart (`shared_folders_core`/`_flutter` sono
+identici alla 0.3.0: un'app che li usa non deve cambiare `ref`). Cambiano i
+modelli e gli script che `tool/scaffold_app.py` installa nelle app: per
+portarli in un'app già integrata, `scaffold_app.py ... --force` e `git diff`
+(docs/RILASCIO.md, «Se la release fallisce»).
+
+- **Windows, `unzip: command not found`.** Dall'immagine `windows-latest` del
+  7 dicembre 2026 Git Bash non ha più `unzip` e `subosito/flutter-action` lo
+  usa per decomprimere Flutter: il job Windows si fermava prima di compilare.
+  Non è un errore dell'integrazione né del kit: colpisce qualunque app (anche
+  Stuff). Il job Windows ha ora il passo «unzip per Git Bash», che se `unzip`
+  manca ne installa nel PATH un sostituto minimo (`7z`, poi Python, poi
+  PowerShell) e lo prova prima del download di Flutter; se `unzip` c'è non fa
+  niente.
+- **`android_release.py` troppo rigido.** Pretendeva la riga esatta
+  `signingConfig = signingConfigs.getByName("debug")`: con un `android/` già nel
+  repository e già modificato falliva. Ora sostituisce la riga `signingConfig`
+  del blocco `release` qualunque cosa contenga (anche su più righe), la aggiunge
+  se manca (o aggiunge `release { }`), toglie un blocco `signingConfigs` scritto
+  a mano che definisce già «release», stampa «nota: ...» per ogni cosa non
+  ovvia che ha cambiato, controlla il risultato prima di scrivere e, se non
+  capisce il file, lo lascia com'era e mostra il blocco `buildTypes`.
+- **Icone mancanti, scoperte tardi.** `icons_install.py --check` (nuovo) verifica
+  `assets/icon/<nome>.ico` e le sei PNG, elenca cosa c'è e segnala le
+  maiuscole sbagliate; i job Windows e Linux lo eseguono per primi, prima di
+  scaricare Flutter. Prima il Linux moriva con `cp: cannot stat` dopo dieci
+  minuti di compilazione.
+- **`scaffold_app.py`** rifiuta un `name:` del pubspec che non sia un nome di
+  pacchetto Dart (minuscole, cifre, `_`): con `Granaio` la CI avrebbe cercato
+  `Granaio_*.png` e `flutter create --project-name Granaio` sarebbe fallito.
+- Prove: `tool/test_workflows.py` (nuovo: struttura dei workflow e logica del
+  passo `unzip` eseguita con bash su Linux), 12 prove nuove in
+  `templates/tool/test_release_tools.py` (9 sulla firma, 3 sulle icone), 1 in `tool/test_scaffold_app.py`.
+  **Non provato:** un runner Windows vero (Git Bash, `cygpath`, `7z.exe`) e
+  l'esecuzione dei workflow su GitHub.
+
 ## 0.3.0 — correzioni e aggiunte dalle prove di Fermento
 
 Solo aggiunte e correzioni compatibili: le app ferme a `v0.2.0` (o `v0.1.0`)

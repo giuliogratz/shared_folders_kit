@@ -30,6 +30,15 @@ class ScaffoldTest(unittest.TestCase):
     def read(self, rel: str) -> str:
         return (self.repo / rel).read_text(encoding="utf-8")
 
+    def test_nome_con_maiuscole_si_rifiuta(self) -> None:
+        # il caso reale: `Granaio` nel workflow, `granaio_*.png` sul disco, e Linux li distingue
+        (self.repo / "pubspec.yaml").write_text("name: Granaio\n", encoding="utf-8")
+        code, out = run(str(self.repo), "--app-id", "io.github.giuliogratz.granaio")
+        self.assertEqual(code, 1)
+        self.assertIn("«Granaio»", out)
+        self.assertIn("minuscole", out)
+        self.assertFalse((self.repo / ".github").exists(), "non scrive niente")
+
     def test_app_nella_radice(self) -> None:
         code, out = run(str(self.repo), "--app-id", "io.github.giuliogratz.fermento",
                         "--comment", "Pane e lievito")

@@ -42,9 +42,9 @@ possono indicare in `SharedFoldersConfig`.
    ```yaml
    dependencies:
      shared_folders_core:
-       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/core, ref: v0.3.0}
+       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/core, ref: v0.3.1}
      shared_folders_flutter:
-       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/flutter, ref: v0.3.0}
+       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/flutter, ref: v0.3.1}
    ```
 
 2. **Strato Android** (una volta per app, e dopo aver rigenerato `android/`):
