@@ -1,5 +1,44 @@
 # Cambiamenti
 
+## 0.3.4 — `key.properties` scritto da Android Studio
+
+Solo `templates/tool/android_keystore.py` (come la 0.3.3: copia il file in `tool/` o
+`scaffold_app.py ... --force`); i pacchetti Dart sono identici.
+
+- **`--secrets` non trovava la chiave.** `key.properties` creato da Android Studio ha i
+  percorsi Windows nel formato dei file `.properties`: `storeFile=C\:\\Users\\nome\\chiave.jks`
+  vuol dire `C:\Users\nome\chiave.jks`. Lo script lo leggeva alla lettera e cercava
+  un percorso inesistente dentro `android/`. Ora `key.properties` si legge come fa
+  Gradle (`java.util.Properties`): `=`, `:` o spazio come separatore, commenti `#`/`!`,
+  righe continuate con `\`, `\:`, `\=`, `\\` e `\uXXXX`. Un percorso assoluto si usa com'è.
+  Confrontato con `java.util.Properties` vero su un campione di righe difficili
+  (identico). Se il file non c'è, il messaggio mostra il percorso già interpretato.
+- L'errore di `keytool` (password o alias sbagliati) non mostra più le righe
+  «Picked up JAVA_TOOL_OPTIONS…» della JVM al posto del vero messaggio. Provato con un
+  `keytool` vero: password giusta (con `=` e `:`) e password sbagliata.
+- Prove: 3 nuove in `templates/tool/test_release_tools.py`.
+
+## 0.3.3 — chiave di firma già creata, secrets mai messi
+
+Solo strumenti di rilascio (`templates/tool/android_keystore.py`): i pacchetti Dart
+sono identici alla 0.3.2. Per averlo in un'app già integrata, copia il file in
+`tool/` o rilancia `scaffold_app.py ... --force`.
+
+- **Una release Android firmata con la chiave di debug.** Con la chiave già creata ma
+  i secrets mai messi su GitHub, la CI firma con la chiave di debug del runner (nuova
+  a ogni esecuzione) e l'app non si aggiorna più: «App non installata». Prima non
+  c'era modo di rifare `github-secrets.txt` senza creare una chiave nuova, e il
+  kit rifiuta (giustamente) di sovrascriverne una. Ora `android_keystore.py
+  --secrets` rilegge `key.properties` e la `.jks`, controlla (se trova `keytool`) che
+  password e alias aprano la chiave, rifà `github-secrets.txt` e non tocca la chiave. Si
+  ferma con un messaggio chiaro se manca `key.properties`, se il `.jks` indicato non
+  c'è o se la password della chiave è diversa da quella dell'archivio (il workflow ne
+  usa una sola). Il messaggio «esiste già una chiave» indica ora `--secrets`.
+- docs/RILASCIO.md: nuova voce in «Se la release fallisce» per «App non installata»
+  (come riconoscere una firma di debug con `keytool -printcert`).
+- Prove: 6 nuove in `templates/tool/test_release_tools.py`. **Non provato:** `keytool`
+  vero (nelle prove è finto) e una vera release su GitHub.
+
 ## 0.3.2 — «Duplicate resources» nella release Android di Granaio
 
 Cambia lo script Android del pacchetto `shared_folders_flutter`

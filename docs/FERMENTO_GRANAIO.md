@@ -15,7 +15,7 @@ vecchi). Prima di cominciare: [PLAYBOOK.md](PLAYBOOK.md), poi
 
 ## Ordine consigliato (per ciascuna app)
 
-1. **Il kit è pubblicato?** Il tag `v0.3.2` deve esistere su GitHub
+1. **Il kit è pubblicato?** Il tag `v0.3.4` deve esistere su GitHub
    (INTEGRAZIONE §0). Repository privato: serve `KIT_TOKEN` (§2).
 2. **Dipendenze**: `shared_folders_core` e `shared_folders_flutter` con lo
    stesso `ref` (INTEGRAZIONE §1). Dalla 0.3.0: rinomina ritentata su Windows,

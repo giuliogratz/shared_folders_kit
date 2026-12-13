@@ -95,6 +95,12 @@ gestore di password): senza la stessa chiave non si può più aggiornare l'app.
 Da qui `flutter build apk --release` firma con la tua chiave; senza
 `key.properties` firma con quella di debug.
 
+La chiave c'è già, ma non hai mai messo i secrets su GitHub (o hai cancellato
+`github-secrets.txt`)? `python3 tool/android_keystore.py --secrets` non crea né
+tocca niente: rilegge `key.properties` e la `.jks` e rifà solo
+`github-secrets.txt` (dalla 0.3.3; se ti servisse prima, i tre valori sono la
+password, l'alias e il `.jks` in base64).
+
 ## 5. GitHub
 
 1. Settings → Secrets and variables → Actions → *New repository secret*, tre
@@ -191,6 +197,18 @@ e stampa «tolto …»; fa lo stesso per la stessa icona con un'altra estensione
 0.3.2 nell'app (lo script viene dal pacchetto, non da `tool/`). Rimedio
 immediato senza aggiornare: cancella da `colors.xml` la riga `<color
 name="ic_launcher_background">…</color>` e fai commit.
+
+**Android: «App non installata» aggiornando da una release precedente**
+La firma dell'APK è diversa da quella dell'app installata (o la versione è più
+bassa). Il kit firma con la chiave di rilascio solo se nei secrets ci sono
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` e `ANDROID_KEY_ALIAS`;
+altrimenti il job stampa l'avviso «Nessuna chiave di firma nei secrets» e firma
+con la chiave di debug **del runner, nuova a ogni esecuzione**: nessun
+aggiornamento potrà mai funzionare. Controllo: `keytool -printcert -jarfile
+app.apk`: con `Owner: CN=Android Debug` è firmato con una chiave di debug.
+Rimedio: metti i secrets (con la chiave che c'è già: `android_keystore.py
+--secrets`), rilascia di nuovo e, **una volta sola**, disinstalla dal telefono la
+versione firmata con l'altra chiave (prima fai un backup dall'app).
 
 **Linux: `cp: cannot stat 'assets/icon/<nome>_*.png'`**
 Le icone non sono nel repository, o si chiamano in un altro modo: il workflow

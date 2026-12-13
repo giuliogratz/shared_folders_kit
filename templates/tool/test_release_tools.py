@@ -365,6 +365,131 @@ class KeystoreTest(Tmp):
         self.assertIn("Non la sovrascrivo", out)
         self.assertEqual((app / "android" / "key.properties").read_bytes(), before)
 
+    # --- --secrets: la chiave c'è già, mancano solo i valori da mettere su GitHub -------------
+
+    def app_con_chiave(self) -> Path:
+        app = make_app(self.root / "app")
+        bindir = self.fake_keytool()
+        with mock.patch.dict(os.environ, {"PATH": str(bindir)}):
+            self.assertEqual(run(android_keystore.main, "--app", str(app))[0], 0)
+        (app / "android" / "github-secrets.txt").unlink()  # «l'ho cancellato / non l'ho mai usato»
+        return app
+
+    def keytool_che_risponde(self, code: int) -> str:
+        k = self.root / f"keytool-{code}"
+        # la JVM aggiunge righe «Picked up ...» in coda: non vanno scambiate per l'errore
+        k.write_text(f'#!/bin/sh\necho "keytool: risposta finta" >&2\n'
+                     f'echo "Picked up JAVA_TOOL_OPTIONS: -Dx=y" >&2\nexit {code}\n', encoding="utf-8")
+        k.chmod(k.stat().st_mode | stat.S_IEXEC)
+        return str(k)
+
+    def test_secrets_dalla_chiave_esistente(self) -> None:
+        app = self.app_con_chiave()
+        android = app / "android"
+        jks_before = (android / "fermento-release.jks").read_bytes()
+        props_before = (android / "key.properties").read_bytes()
+        with mock.patch.object(android_keystore, "find_keytool", return_value=None):
+            code, out = run(android_keystore.main, "--app", str(app), "--secrets")
+        self.assertEqual(code, 0, out)
+        props = dict(l.split("=", 1) for l in props_before.decode().splitlines())
+        lines = (android / "github-secrets.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[lines.index("ANDROID_KEYSTORE_PASSWORD") + 1], props["storePassword"])
+        self.assertEqual(lines[lines.index("ANDROID_KEY_ALIAS") + 1], "fermento")
+        self.assertEqual(base64.b64decode(lines[lines.index("ANDROID_KEYSTORE_BASE64") + 1]), jks_before)
+        self.assertEqual((android / "fermento-release.jks").read_bytes(), jks_before, "la chiave non si tocca")
+        self.assertEqual((android / "key.properties").read_bytes(), props_before)
+        self.assertIn("cancella il file", out)
+
+    def test_key_properties_come_lo_scrive_android_studio(self) -> None:
+        # il caso reale: percorso Windows con i due punti e le barre raddoppiati (formato .properties)
+        f = self.root / "key.properties"
+        f.write_text(
+            "#Wed Dec 13 15:00:00 CET 2026\n"
+            "! altro commento\n"
+            "storePassword=pa\\=ss\\:word\n"
+            "keyPassword = con spazi \n"
+            "keyAlias:granaio\n"
+            "storeFile=C\\:\\\\Users\\\\giuli\\\\granaio-release.jks\n"
+            "lunga=uno\\\n    due\\\n    tre\n"
+            "accento=perch\\u00e9\n"
+            "senzaValore\n",
+            encoding="utf-8")
+        v = android_keystore.read_properties(f)
+        self.assertEqual(v["storeFile"], "C:\\Users\\giuli\\granaio-release.jks")
+        self.assertEqual(v["storePassword"], "pa=ss:word")
+        self.assertEqual(v["keyPassword"], "con spazi ", "gli spazi in coda al valore restano (come in Java)")
+        self.assertEqual(v["keyAlias"], "granaio")
+        self.assertEqual(v["lunga"], "unodue" + "tre")
+        self.assertEqual(v["accento"], "perché")
+        self.assertEqual(v["senzaValore"], "")
+        self.assertNotIn("#Wed Dec 13 15:00:00 CET 2026", v)
+
+    def test_secrets_con_percorso_assoluto_della_chiave(self) -> None:
+        # la chiave sta fuori dal progetto (C:\Users\nome\...): non si cerca dentro android/
+        app = self.app_con_chiave()
+        android = app / "android"
+        elsewhere = self.root / "altrove" / "granaio-release.jks"
+        elsewhere.parent.mkdir()
+        (android / "fermento-release.jks").rename(elsewhere)
+        props = (android / "key.properties").read_text(encoding="utf-8")
+        (android / "key.properties").write_text(
+            props.replace("storeFile=fermento-release.jks", f"storeFile={elsewhere}"), encoding="utf-8")
+        with mock.patch.object(android_keystore, "find_keytool", return_value=None):
+            code, out = run(android_keystore.main, "--app", str(app), "--secrets")
+        self.assertEqual(code, 0, out)
+        lines = (android / "github-secrets.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(base64.b64decode(lines[lines.index("ANDROID_KEYSTORE_BASE64") + 1]), elsewhere.read_bytes())
+
+    def test_secrets_file_mancante_mostra_il_percorso_letto(self) -> None:
+        app = self.app_con_chiave()
+        props = app / "android" / "key.properties"
+        props.write_text(props.read_text(encoding="utf-8").replace(
+            "storeFile=fermento-release.jks", "storeFile=C\\:\\\\Users\\\\x\\\\k.jks"), encoding="utf-8")
+        code, out = run(android_keystore.main, "--app", str(app), "--secrets")
+        self.assertEqual(code, 1)
+        self.assertIn("C:\\Users\\x\\k.jks", out)
+        self.assertNotIn("C\\:", out, "mostra il percorso vero, non quello con le barre di escape")
+
+    def test_il_messaggio_di_chiave_esistente_indica_secrets(self) -> None:
+        app = self.app_con_chiave()
+        code, out = run(android_keystore.main, "--app", str(app))
+        self.assertEqual(code, 1)
+        self.assertIn("--secrets", out)
+
+    def test_secrets_senza_key_properties(self) -> None:
+        app = self.app_con_chiave()
+        (app / "android" / "key.properties").unlink()
+        code, out = run(android_keystore.main, "--app", str(app), "--secrets")
+        self.assertEqual(code, 1)
+        self.assertIn("storePassword=", out, "dice come scrivere key.properties")
+        self.assertFalse((app / "android" / "github-secrets.txt").exists())
+
+    def test_secrets_con_password_diverse_o_file_mancanti(self) -> None:
+        app = self.app_con_chiave()
+        props = app / "android" / "key.properties"
+        text = props.read_text(encoding="utf-8")
+        props.write_text(text + "keyPassword=diversa\n", encoding="utf-8")  # l'ultima ripetizione vince
+        code, out = run(android_keystore.main, "--app", str(app), "--secrets")
+        self.assertEqual(code, 1)
+        self.assertIn("password della chiave è diversa", out)
+        props.write_text(text.replace("fermento-release.jks", "altro.jks"), encoding="utf-8")
+        code, out = run(android_keystore.main, "--app", str(app), "--secrets")
+        self.assertEqual(code, 1)
+        self.assertIn("altro.jks", out)
+
+    def test_secrets_verifica_la_password_con_keytool(self) -> None:
+        app = self.app_con_chiave()
+        with mock.patch.object(android_keystore, "find_keytool", return_value=self.keytool_che_risponde(1)):
+            code, out = run(android_keystore.main, "--app", str(app), "--secrets")
+        self.assertEqual(code, 1)
+        self.assertIn("non aprono la chiave", out)
+        self.assertIn("risposta finta", out)
+        self.assertFalse((app / "android" / "github-secrets.txt").exists())
+        with mock.patch.object(android_keystore, "find_keytool", return_value=self.keytool_che_risponde(0)):
+            code, out = run(android_keystore.main, "--app", str(app), "--secrets")
+        self.assertEqual(code, 0, out)
+        self.assertTrue((app / "android" / "github-secrets.txt").exists())
+
     def test_alias_e_nome_personalizzati(self) -> None:
         app = make_app(self.root / "app")
         bindir = self.fake_keytool()

@@ -15,7 +15,7 @@ cd shared_folders_kit
 git init -b main && git add . && git commit -m "Kit condiviso"
 git remote add origin https://github.com/giuliogratz/shared_folders_kit.git
 git push -u origin main
-git tag v0.3.2 && git push origin v0.3.2
+git tag v0.3.4 && git push origin v0.3.4
 ```
 
 A ogni versione nuova: `python3 tool/bump_version.py X.Y.Z` (cambia le versioni
@@ -36,13 +36,13 @@ dependencies:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/core
-      ref: v0.3.2
+      ref: v0.3.4
   # solo dove c'è Flutter (l'app, non i pacchetti Dart puri):
   shared_folders_flutter:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/flutter
-      ref: v0.3.2
+      ref: v0.3.4
 ```
 
 Se l'app è divisa in più pacchetti (come Stuff), ogni pacchetto che importa il
