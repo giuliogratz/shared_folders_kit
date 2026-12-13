@@ -1,5 +1,26 @@
 # Cambiamenti
 
+## 0.3.2 — «Duplicate resources» nella release Android di Granaio
+
+Cambia lo script Android del pacchetto `shared_folders_flutter`
+(`tool/android_setup.py`, lanciato da `tool/shared_folders_android_setup.py`): per
+averlo l'app deve portare **entrambi** i `ref` del kit a `v0.3.2`
+(`shared_folders_core` è identico alla 0.3.1).
+
+- **`color/ic_launcher_background` definito due volte.** La release Android di
+  Granaio si fermava in Gradle (`:app:packageReleaseResources`, dopo sei minuti)
+  perché `android/app/src/main/res/values/colors.xml` aveva già quel colore e il
+  kit aggiungeva `values/ic_launcher_background.xml`. Ora, copiando
+  `android_overlay/res/`, lo script toglie le definizioni dello stesso colore
+  dagli altri file della stessa cartella `values/` (anche nella forma `<item
+  name="…" type="color">`) e le copie della stessa icona con un'altra estensione
+  (`ic_launcher.webp` accanto a `ic_launcher.png`). Ogni cosa tolta è stampata
+  («tolto …»); altri colori, altre risorse e le cartelle con qualificatore
+  (`values-night`) non si toccano; rilanciato non cambia più niente.
+- Prove: 3 nuove in `packages/flutter/tool/test_android_setup.py`; tolta a turno
+  ciascuna delle due correzioni, la prova corrispondente fallisce.
+  **Non provato:** una vera build Gradle (qui non c'è Android).
+
 ## 0.3.1 — la prima release di Granaio ha rotto tre cose negli strumenti di rilascio
 
 Nessun cambiamento nei pacchetti Dart (`shared_folders_core`/`_flutter` sono

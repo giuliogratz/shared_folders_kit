@@ -279,6 +279,73 @@ class SetupTest(unittest.TestCase):
         self.assertEqual((dst / "mipmap-hdpi" / "ic_launcher.png").read_bytes(), b"\x89PNG fake")
         self.assertEqual((dst / "values" / "ic_launcher_background.xml").read_text(encoding="utf-8"), "<resources/>\n")
 
+    def overlay(self, with_png: bool = True) -> None:
+        res = self.root / "android_overlay" / "res"
+        (res / "values").mkdir(parents=True)
+        (res / "values" / "ic_launcher_background.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+            '    <color name="ic_launcher_background">#2E5E4E</color>\n</resources>\n', encoding="utf-8")
+        if with_png:
+            (res / "mipmap-hdpi").mkdir()
+            (res / "mipmap-hdpi" / "ic_launcher.png").write_bytes(b"\x89PNG nuova")
+
+    def test_colore_gia_in_colors_xml_non_si_duplica(self) -> None:
+        # il caso reale: Android Studio (o un assistente) ha messo il colore in colors.xml e Gradle
+        # rifiuta «Duplicate resources» quando c'è anche ic_launcher_background.xml
+        p = Project(self.root)
+        self.overlay()
+        values = p.main / "res" / "values"
+        values.mkdir(parents=True)
+        (values / "colors.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+            '    <color name="ic_launcher_background">#FFFFFF</color>\n'
+            '    <color name="accent">#123456</color>\n'
+            '    <item name="ic_launcher_background" type="color">#000000</item>\n</resources>\n',
+            encoding="utf-8")
+        code, out = run("--app", str(self.root))
+        self.assertEqual(code, 0, out)
+        self.assertIn("tolto    il colore ic_launcher_background da", out)
+        colors = (values / "colors.xml").read_text(encoding="utf-8")
+        self.assertNotIn("ic_launcher_background", colors)
+        self.assertIn('<color name="accent">#123456</color>', colors, "gli altri colori restano")
+        self.assertIn("#2E5E4E", (values / "ic_launcher_background.xml").read_text(encoding="utf-8"))
+        # rilanciato non c'è più niente da togliere
+        code, out = run("--app", str(self.root))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("tolto", out)
+        defs = sum(f.read_text(encoding="utf-8").count('name="ic_launcher_background"')
+                   for f in values.glob("*.xml"))
+        self.assertEqual(defs, 1)
+
+    def test_colore_con_altro_nome_o_in_altra_cartella_non_si_tocca(self) -> None:
+        p = Project(self.root)
+        self.overlay()
+        for d in ("values", "values-night"):
+            (p.main / "res" / d).mkdir(parents=True)
+            (p.main / "res" / d / "colors.xml").write_text(
+                '<resources>\n    <color name="ic_launcher_background_dark">#000</color>\n</resources>\n',
+                encoding="utf-8")
+        before = (p.main / "res" / "values-night" / "colors.xml").read_text(encoding="utf-8")
+        code, out = run("--app", str(self.root))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("tolto", out)
+        self.assertIn("ic_launcher_background_dark", (p.main / "res" / "values" / "colors.xml").read_text(encoding="utf-8"))
+        self.assertEqual((p.main / "res" / "values-night" / "colors.xml").read_text(encoding="utf-8"), before)
+
+    def test_stessa_icona_con_altra_estensione_si_toglie(self) -> None:
+        p = Project(self.root)
+        self.overlay()
+        hdpi = p.main / "res" / "mipmap-hdpi"
+        hdpi.mkdir(parents=True)
+        (hdpi / "ic_launcher.webp").write_bytes(b"RIFF vecchia")
+        (hdpi / "ic_launcher_round.webp").write_bytes(b"RIFF tonda")
+        code, out = run("--app", str(self.root))
+        self.assertEqual(code, 0, out)
+        self.assertIn("tolto    ", out)
+        self.assertFalse((hdpi / "ic_launcher.webp").exists())
+        self.assertEqual((hdpi / "ic_launcher.png").read_bytes(), b"\x89PNG nuova")
+        self.assertTrue((hdpi / "ic_launcher_round.webp").exists(), "un'altra risorsa non si tocca")
+
     def test_senza_overlay_non_copia_nulla(self) -> None:
         p = Project(self.root)
         code, out = run("--app", str(self.root))

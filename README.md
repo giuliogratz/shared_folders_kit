@@ -22,6 +22,7 @@ usa senza ricopiarle (e senza ripetere gli stessi errori).
 | 3 | modelli per workflow di release, firma Android, icone, pacchetto Linux (`tool/scaffold_app.py` li installa in un'app); guide di rilascio e promemoria per Fermento e Granaio | ⚠️ script provati su progetti finti; **i workflow non sono mai partiti su GitHub per le nuove app** |
 | 0.3.0 | correzioni e aggiunte dalle prove di Fermento: rinomina ritentata, errori dell'osservatore, nomi di cartella validi, `.stignore`, ripristino da un file, inglese, `isInside` con percorsi reali (vedi [CHANGELOG](CHANGELOG.md)) | ✅ nucleo: 257 test; ⚠️ **Windows e le schermate Flutter non provati** |
 | 0.3.1 | solo strumenti di rilascio (nessun cambiamento nei pacchetti Dart): `unzip` mancante sui runner Windows, `android_release.py` che accetta `build.gradle.kts` già modificati, controllo delle icone prima di compilare (vedi [CHANGELOG](CHANGELOG.md)) | ✅ 82 prove Python in tutto; ⚠️ **i workflow non sono mai partiti su GitHub da qui** |
+| 0.3.2 | lo script Android toglie i doppioni di risorse delle icone (`ic_launcher_background` già in `colors.xml`, `.webp` accanto a `.png`) che facevano fallire Gradle con «Duplicate resources» | ✅ 3 prove nuove; ⚠️ **mai eseguito su un vero progetto Android/Gradle** |
 
 ## Cosa c'è in `packages/core`
 
@@ -90,12 +91,12 @@ dependencies:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/core
-      ref: v0.3.1
+      ref: v0.3.2
   shared_folders_flutter:   # solo dove c'è Flutter; stesso ref del nucleo
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/flutter
-      ref: v0.3.1
+      ref: v0.3.2
 ```
 
 ## Sviluppo
@@ -104,7 +105,7 @@ dependencies:
 bash tool/check.sh          # Linux / macOS: formato, analisi, test (+ prove Python)
 .\tool\check.ps1            # Windows (PowerShell)
 cd packages/core && dart run example/notes_demo.dart
-python3 tool/bump_version.py 0.3.1   # cambia versione e ref in un colpo
+python3 tool/bump_version.py 0.3.2   # cambia versione e ref in un colpo
 python3 tool/scaffold_app.py ../fermento --app-id io.github.giuliogratz.fermento   # strumenti di rilascio in un'app
 ```
 

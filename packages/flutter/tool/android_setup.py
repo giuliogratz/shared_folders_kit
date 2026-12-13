@@ -22,6 +22,11 @@ kit o dopo aver rigenerato `android/`):
   dichiarato dall'app non viene duplicato;
 * se esiste `android_overlay/res/` (le icone prodotte da `tool/make_icons.py`)
   lo copia in `android/app/src/main/res/`, sopra quelle predefinite di Flutter.
+  Toglie ciò che definirebbe due volte la stessa risorsa (Gradle rifiuta
+  «Duplicate resources»): lo stesso colore in un altro file di `values/`
+  (per esempio `ic_launcher_background` in `colors.xml`, come lo crea Android
+  Studio) e la stessa icona con un'altra estensione (`ic_launcher.webp` accanto
+  a `ic_launcher.png`). Ogni cosa tolta è stampata.
 
 Non serve nessun pacchetto Flutter in più.
 """
@@ -222,6 +227,43 @@ def patch_manifest(text: str) -> tuple[str, list[str]]:
 # comandi
 
 
+RESOURCE_SUFFIXES = {".png", ".webp", ".jpg", ".jpeg", ".gif", ".xml"}
+
+
+def drop_value_clashes(src_text: str, dst: Path, app: Path) -> None:
+    """Toglie dagli altri file di `values/` i colori che l'overlay definisce (nome uguale)."""
+    for name in re.findall(r'<color\s+name="([^"]+)"', src_text):
+        n = re.escape(name)
+        patterns = (
+            rf'^[ \t]*<color\s+name="{n}"[^>]*?(?:/>|>.*?</color>)[ \t]*\n?',
+            rf'^[ \t]*<item\s+name="{n}"\s+type="color"[^>]*?(?:/>|>.*?</item>)[ \t]*\n?',
+        )
+        for other in sorted(dst.parent.glob("*.xml")):
+            if other == dst:
+                continue
+            text = other.read_text(encoding="utf-8")
+            new = text
+            for pat in patterns:
+                new = re.sub(pat, "", new, flags=re.M | re.S)
+            if new != text:
+                write(other, new)
+                print(f"tolto    il colore {name} da {other.relative_to(app)} "
+                      f"(è già in {dst.relative_to(app)}: due definizioni fanno fallire Gradle)")
+
+
+def drop_file_clashes(src: Path, dst: Path, app: Path) -> None:
+    """Toglie le copie della stessa risorsa con un'altra estensione (ic_launcher.webp e .png)."""
+    for other in sorted(dst.parent.glob(glob_escape(dst.stem) + ".*")):
+        if other != dst and other.is_file() and other.suffix.lower() in RESOURCE_SUFFIXES:
+            other.unlink()
+            print(f"tolto    {other.relative_to(app)} (stessa risorsa di {dst.name}: "
+                  "due definizioni fanno fallire Gradle)")
+
+
+def glob_escape(name: str) -> str:
+    return re.sub(r"([\[\]*?])", r"[\1]", name)
+
+
 def copy_res(app: Path, main: Path) -> int:
     """Copia `android_overlay/res/**` in `android/app/src/main/res/`; restituisce quanti file."""
     src_root = app / "android_overlay" / "res"
@@ -233,6 +275,11 @@ def copy_res(app: Path, main: Path) -> int:
             continue
         dst = main / "res" / src.relative_to(src_root)
         dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.parent.name.startswith("values"):
+            if src.suffix == ".xml":
+                drop_value_clashes(src.read_text(encoding="utf-8"), dst, app)
+        elif src.suffix.lower() in RESOURCE_SUFFIXES:
+            drop_file_clashes(src, dst, app)
         if src.suffix == ".xml":
             write(dst, src.read_text(encoding="utf-8"))
         else:

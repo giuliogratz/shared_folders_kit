@@ -178,6 +178,20 @@ se manca, toglie un blocco `signingConfigs` scritto a mano che definisce già
 «release» (e lo dice con «nota:»), e se proprio non capisce il file lo lascia
 com'è e mostra il blocco `buildTypes`.
 
+**Android: `Duplicate resources` per `color/ic_launcher_background`**
+(`values/colors.xml` e `values/ic_launcher_background.xml`, task
+`:app:packageReleaseResources`, dopo qualche minuto di Gradle)
+Il kit scrive il colore dello sfondo dell'icona adattiva in
+`values/ic_launcher_background.xml`; se l'app ha già lo stesso colore in un altro
+file di `values/` (Android Studio lo mette in `colors.xml` quando si crea
+un'icona con *Image Asset*) Gradle rifiuta le due definizioni. Dalla 0.3.2
+`shared_folders_android_setup.py` toglie la definizione in più dagli altri file
+e stampa «tolto …»; fa lo stesso per la stessa icona con un'altra estensione
+(`ic_launcher.webp` accanto a `ic_launcher.png`). Serve il `ref` del kit alla
+0.3.2 nell'app (lo script viene dal pacchetto, non da `tool/`). Rimedio
+immediato senza aggiornare: cancella da `colors.xml` la riga `<color
+name="ic_launcher_background">…</color>` e fai commit.
+
 **Linux: `cp: cannot stat 'assets/icon/<nome>_*.png'`**
 Le icone non sono nel repository, o si chiamano in un altro modo: il workflow
 cerca `assets/icon/<name del pubspec>_<n>.png`. Dalla 0.3.1 `icons_install.py
