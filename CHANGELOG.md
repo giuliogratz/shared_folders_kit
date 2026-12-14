@@ -1,9 +1,43 @@
 # Cambiamenti
 
+## 0.5.0 — le schermate dei conflitti
+
+`packages/flutter` guadagna le schermate per rivedere le versioni messe da parte dal
+`ConflictResolver` della 0.4.0; `packages/core` due aggiunte piccole. Nessuna dipendenza nuova,
+nessun membro nuovo in `FolderHost` (le schermate ricevono il resolver e la cartella dei dati).
+Guida: [docs/CONFLITTI.md](docs/CONFLITTI.md).
+
+- **`ConflictsTile`**: la riga per le impostazioni («Conflitti di sincronizzazione», con quante
+  versioni sono messe da parte o «1 conflitto sistemato: rivedilo» in colore di avviso; aprendola si
+  segnano come viste).
+- **`ConflictsPage`**: l'elenco delle versioni messe da parte, con la spiegazione di che cosa sono
+  (e che non entrano nei backup).
+- **`ConflictDetailPage`**: le date di modifica delle due versioni, la differenza riga per riga
+  (righe uguali omesse, «Mostra tutto il testo»), **Ripristina** (scambia con la versione in
+  vigore) ed **Elimina**, ciascuno con la sua conferma. Una versione non valida si guarda ed elimina,
+  non si ripristina. Ripristino ed eliminazione chiamano `onChanged` perché l'app rilegga i dati.
+- **Testi** in italiano e in inglese (29 frasi nuove in `SharedFoldersStrings` e
+  `SharedFoldersStringsEn`; la versione inglese *implementa* l'italiana, quindi non compila se ne
+  manca una). Due icone nuove in `SharedFoldersIcons`: `conflict`, `delete`.
+- **`LineDiff.fold`** (core): raggruppa il confronto in blocchi, le righe cambiate con un po' di
+  contesto e il resto omesso («7 righe uguali»); un gruppo di una sola riga uguale non si omette.
+  7 prove (una di proprietà su 200 casi casuali: i blocchi coprono tutte le righe, nell'ordine, e
+  mostrano ogni riga cambiata) e 4 mutazioni scoperte (contesto di più o di meno, nessun taglio dei
+  valori negativi, riga isolata omessa).
+- **`ConflictResolver.currentDocument`** (core): la versione in vigore con la sua data di
+  modifica (prima c'era solo `currentCanonical`, che ora la chiama).
+- **`example/conflicts_demo.dart`**: un'app che crea da sola le copie in conflitto (due pulsanti:
+  vince la copia / vince il file normale) per vedere le schermate senza Syncthing. Lo stesso
+  scenario, in Dart puro, è stato eseguito: la copia più recente vince e il file normale si mette
+  da parte; la copia più vecchia si mette da parte; il ripristino scambia.
+- **Non verificato**: le schermate non sono mai state mostrate su uno schermo né toccate (nessuna
+  prova di widget: non si può eseguire qui, e una prova scritta senza eseguirla darebbe falsa
+  sicurezza). Analisi statica pulita contro i sorgenti di Flutter; i 9 test dei testi passano.
+
 ## 0.4.0 — conflitti di Syncthing sistemati dal kit
 
 Solo `packages/core` (Dart puro, nessuna dipendenza nuova); `packages/flutter` ha la stessa
-versione e cambia solo il `ref:`. La pagina di revisione per Flutter arriva dopo. Guida:
+versione e cambia solo il `ref:`. La pagina di revisione per Flutter è nella 0.5.0. Guida:
 [docs/CONFLITTI.md](docs/CONFLITTI.md).
 
 - **`ConflictResolver`**: trova le copie `.sync-conflict-`, sceglie la versione con la data di
@@ -38,7 +72,7 @@ versione e cambia solo il `ref:`. La pagina di revisione per Flutter arriva dopo
   `Directory.watch` (5 test che fanno «sparire» la cartella; ora usano un osservatore finto su
   Windows, `vanishable: true`, e l'osservatore vero resta provato in `folder_watcher_test.dart`) e
   `BackupService.list` restituisce il percorso con `\` davanti al nome del file mentre `create` usa
-  `/` (2 confronti di testo, ora fra `Uri`). **Sistemati ma da riprovare su Windows.**
+  `/` (2 confronti di testo, ora fra `Uri`). Sistemati: poi **tutti i test del nucleo passano su Windows** (riprovato dall'autore del progetto).
 
 ## 0.3.4 — `key.properties` scritto da Android Studio
 

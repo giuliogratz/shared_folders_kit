@@ -15,7 +15,7 @@ cd shared_folders_kit
 git init -b main && git add . && git commit -m "Kit condiviso"
 git remote add origin https://github.com/giuliogratz/shared_folders_kit.git
 git push -u origin main
-git tag v0.4.0 && git push origin v0.4.0
+git tag v0.5.0 && git push origin v0.5.0
 ```
 
 A ogni versione nuova: `python3 tool/bump_version.py X.Y.Z` (cambia le versioni
@@ -36,13 +36,13 @@ dependencies:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/core
-      ref: v0.4.0
+      ref: v0.5.0
   # solo dove c'è Flutter (l'app, non i pacchetti Dart puri):
   shared_folders_flutter:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/flutter
-      ref: v0.4.0
+      ref: v0.5.0
 ```
 
 Se l'app è divisa in più pacchetti (come Stuff), ogni pacchetto che importa il
@@ -147,7 +147,8 @@ final layout = DataLayout(
   (`ricetta.sync-conflict-…json`), quindi `accepts` lo lascia passare: è giusto,
   così finisce nei backup. Distinguilo dagli altri con `SyncNames.isConflict`
   (e dalle versioni già messe da parte, `….risolto`, con `SyncNames.isParked`).
-  Per sistemare i conflitti da soli vedi [CONFLITTI.md](CONFLITTI.md).
+  Per sistemare i conflitti da soli, e per le schermate con cui l'utente li rivede
+  (`ConflictsTile`, `ConflictsPage`), vedi [CONFLITTI.md](CONFLITTI.md).
 
 Nei pacchetti con più tipi di documento (come Stuff) conviene esporre il layout
 come `static final` accanto al resto delle regole sui nomi (`Documents.layout`).

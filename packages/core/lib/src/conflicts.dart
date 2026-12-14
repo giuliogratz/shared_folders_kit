@@ -483,14 +483,21 @@ final class ConflictResolver {
     return out;
   }
 
-  /// Il contenuto in forma canonica della versione in vigore del documento di
-  /// [v], oppure `null` se il file non c'è o non è valido. Per confrontarlo con
-  /// [ParkedVersion.canonical] (vedi `LineDiff`).
-  Future<String?> currentCanonical(Directory root, ParkedVersion v) async {
+  /// La versione in vigore del documento di [v] (contenuto canonico e data di
+  /// modifica), oppure `null` se il file non c'è o non è valido.
+  Future<ConflictDocument?> currentDocument(
+    Directory root,
+    ParkedVersion v,
+  ) async {
     final r = await _read(_file(root, v.originalPath));
     if (r.text == null) return null;
-    return codec.parse(v.originalPath, r.text!)?.canonical;
+    return codec.parse(v.originalPath, r.text!);
   }
+
+  /// Il contenuto in forma canonica della versione in vigore, oppure `null`.
+  /// Per confrontarlo con [ParkedVersion.canonical] (vedi `LineDiff`).
+  Future<String?> currentCanonical(Directory root, ParkedVersion v) async =>
+      (await currentDocument(root, v))?.canonical;
 
   /// Rimette in vigore [v]: diventa la versione più recente del documento.
   /// Quella in vigore, se è diversa, si mette da parte: ripristinare si può

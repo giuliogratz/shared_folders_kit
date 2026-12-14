@@ -159,6 +159,51 @@ class SharedFoldersStrings {
       'Se la nuova cartella contiene già dati di $appName, vengono usati.';
   String get newDataFolderLabel => 'Nuova cartella';
   String get invalidFolder => 'Cartella non valida';
+
+  // ---- conflitti di sincronizzazione ---------------------------------------
+  String get conflictsTitle => 'Conflitti di sincronizzazione';
+  String get conflictsIntro =>
+      'Quando due dispositivi modificano lo stesso elemento prima di '
+      'sincronizzarsi, Syncthing crea una copia in conflitto. Resta in vigore '
+      'la versione modificata più di recente; $appName mette da parte le '
+      'altre e le trovi qui, finché non decidi tu. Non entrano nei backup.';
+  String get conflictsNone => 'Nessuna versione messa da parte';
+  String conflictsParked(int n) =>
+      n == 1 ? '1 versione messa da parte' : '$n versioni messe da parte';
+  String conflictsResolved(int n) => n == 1
+      ? '1 conflitto sistemato: rivedilo'
+      : '$n conflitti sistemati: rivedili';
+  String conflictsLoadError(Object e) =>
+      'Non riesco a leggere le versioni messe da parte: $e';
+  String get conflictUnreadable => 'Versione non leggibile';
+  String conflictModified(String when) => 'Modificata $when';
+  String get conflictParkedVersion => 'Versione messa da parte';
+  String get conflictCurrentVersion => 'Versione in vigore';
+  String get conflictCurrentMissing =>
+      'Il documento non c\'è più o non si può leggere.';
+  String get conflictNoDifferences =>
+      'Le due versioni hanno lo stesso contenuto.';
+  String get conflictDiffLegend =>
+      '− solo nella versione in vigore   + solo in quella messa da parte';
+  String conflictSkipped(int n) => n == 1 ? '1 riga uguale' : '$n righe uguali';
+  String get conflictShowAll => 'Mostra tutto il testo';
+  String get conflictShowChanges => 'Mostra solo le differenze';
+  String get conflictInvalidNote =>
+      'Questo file non è un documento valido: si può guardare ed eliminare, '
+      'non ripristinare.';
+  String get conflictRestore => 'Ripristina';
+  String get conflictDiscard => 'Elimina';
+  String get conflictRestoreTitle => 'Ripristinare questa versione?';
+  String conflictRestoreBody(String name) =>
+      'La versione messa da parte di "$name" diventa quella in vigore. '
+      'Quella attuale viene messa da parte a sua volta: potrai ripristinare '
+      'anche quella.';
+  String get conflictDiscardTitle => 'Eliminare questa versione?';
+  String get conflictDiscardBody =>
+      'Il file viene cancellato e non si potrà recuperare.';
+  String get conflictRestored => 'Versione ripristinata';
+  String get conflictDiscarded => 'Versione eliminata';
+  String conflictActionFailed(Object e) => 'Non è andata a buon fine: $e';
 }
 
 /// [SharedFoldersStrings] in inglese. Le stesse frasi, con gli stessi nomi e le
@@ -364,4 +409,75 @@ class SharedFoldersStringsEn implements SharedFoldersStrings {
   String get newDataFolderLabel => 'New folder';
   @override
   String get invalidFolder => 'Invalid folder';
+
+  // ---- sync conflicts -------------------------------------------------------
+  @override
+  String get conflictsTitle => 'Sync conflicts';
+  @override
+  String get conflictsIntro =>
+      'When two devices change the same item before they sync, Syncthing '
+      'creates a conflicting copy. The most recently modified version stays '
+      'in effect; $appName sets the others aside, and you find them here '
+      'until you decide. They are not included in backups.';
+  @override
+  String get conflictsNone => 'No versions set aside';
+  @override
+  String conflictsParked(int n) =>
+      n == 1 ? '1 version set aside' : '$n versions set aside';
+  @override
+  String conflictsResolved(int n) => n == 1
+      ? '1 conflict resolved: review it'
+      : '$n conflicts resolved: review them';
+  @override
+  String conflictsLoadError(Object e) =>
+      'Cannot read the versions set aside: $e';
+  @override
+  String get conflictUnreadable => 'Unreadable version';
+  @override
+  String conflictModified(String when) => 'Modified $when';
+  @override
+  String get conflictParkedVersion => 'Version set aside';
+  @override
+  String get conflictCurrentVersion => 'Current version';
+  @override
+  String get conflictCurrentMissing =>
+      'The document no longer exists or cannot be read.';
+  @override
+  String get conflictNoDifferences => 'The two versions have the same content.';
+  @override
+  String get conflictDiffLegend =>
+      '− only in the current version   + only in the one set aside';
+  @override
+  String conflictSkipped(int n) =>
+      n == 1 ? '1 unchanged line' : '$n unchanged lines';
+  @override
+  String get conflictShowAll => 'Show the whole text';
+  @override
+  String get conflictShowChanges => 'Show only the differences';
+  @override
+  String get conflictInvalidNote =>
+      'This file is not a valid document: it can be viewed and deleted, but '
+      'not restored.';
+  @override
+  String get conflictRestore => 'Restore';
+  @override
+  String get conflictDiscard => 'Delete';
+  @override
+  String get conflictRestoreTitle => 'Restore this version?';
+  @override
+  String conflictRestoreBody(String name) =>
+      'The version of "$name" that was set aside becomes the current one. The '
+      'current version is set aside in turn: you will be able to restore '
+      'that one too.';
+  @override
+  String get conflictDiscardTitle => 'Delete this version?';
+  @override
+  String get conflictDiscardBody =>
+      'The file is deleted and cannot be recovered.';
+  @override
+  String get conflictRestored => 'Version restored';
+  @override
+  String get conflictDiscarded => 'Version deleted';
+  @override
+  String conflictActionFailed(Object e) => 'It did not work: $e';
 }

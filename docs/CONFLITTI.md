@@ -89,10 +89,11 @@ final conflicts = ConflictResolver(
 final report = await conflicts.resolve(dataDir);
 if (report.changed) await session.reloadNow();   // altrimenti no: si girerebbe in tondo
 
-// la pagina di revisione:
+// la pagina di revisione (in un'app Flutter c'è già, vedi sotto):
 final list = await conflicts.parked(dataDir);                // List<ParkedVersion>
-final now = await conflicts.currentCanonical(dataDir, list.first);
-final diff = LineDiff.compute(list.first.canonical, now ?? '');
+final now = await conflicts.currentDocument(dataDir, list.first);
+final diff = LineDiff.compute(now?.canonical ?? '', list.first.canonical);
+final blocks = LineDiff.fold(diff);                          // con le righe uguali omesse
 await conflicts.restore(dataDir, list.first);                // scambia con quella in vigore
 await conflicts.discard(list.first);
 
@@ -118,6 +119,35 @@ Per i documenti JSON con un campo "data di modifica" c'è già `JsonConflictCode
 Per gli altri formati (Markdown con frontmatter, YAML…) si scrive il proprio:
 `parse` deve produrre la forma canonica con lo stesso codificatore che l'app usa
 per scrivere.
+
+### Le schermate (Flutter): `shared_folders_flutter` ≥ 0.5.0
+
+Tre widget, che ricevono il resolver e la cartella dei dati (non c'è niente da
+aggiungere a `FolderHost`):
+
+| Widget | Cosa fa |
+|---|---|
+| `ConflictsTile` | La riga per le impostazioni: «Conflitti di sincronizzazione», con «2 versioni messe da parte» oppure, in colore di avviso, «1 conflitto sistemato: rivedilo» (`resolvedSinceSeen`). Aprendola chiama `markSeen`. |
+| `ConflictsPage` | L'elenco delle versioni messe da parte, con il testo che spiega che cosa sono e che non entrano nei backup. |
+| `ConflictDetailPage` | Una versione: data di modifica delle due versioni, **differenza riga per riga** (righe uguali omesse, pulsante «Mostra tutto il testo») e i pulsanti **Ripristina** e **Elimina**, ciascuno con la sua conferma. |
+
+```dart
+ConflictsTile(
+  resolver: conflicts,
+  dataDir: Directory(controller.dataDir!),
+  onChanged: controller.reloadNow,   // dopo un ripristino l'app rilegge i dati
+  refresh: controller,               // facoltativo: la riga si aggiorna da sola
+)
+```
+
+Nella differenza `−` sono le righe che ci sono solo nella versione in vigore e
+`+` quelle che ci sono solo in quella messa da parte, cioè ciò che il ripristino
+porterebbe. Una versione non valida si può guardare ed eliminare, non
+ripristinare. I testi (italiano e inglese) e le due icone (`conflict`,
+`delete`) si cambiano dalla configurazione, come per le altre schermate.
+
+`example/conflicts_demo.dart` (nel pacchetto Flutter) è un'app che crea da sola
+le copie in conflitto, per vedere le schermate senza Syncthing.
 
 ## Differenze da Granaio
 
@@ -150,6 +180,11 @@ al kit senza migrare i dati), ma il comportamento cambia in questi punti:
 
 ## Limiti e cose non verificate
 
+- **Le schermate non sono mai state mostrate su uno schermo.** Sono controllate
+  dall'analisi statica contro i sorgenti di Flutter; la differenza (`LineDiff`)
+  e il resolver hanno i loro test, ma non c'è nessuna prova di widget (non ho
+  potuto eseguirla). Il primo giro su un dispositivo vero va fatto con
+  `example/conflicts_demo.dart`.
 - **Mai provato con Syncthing reale, né su Android.** I test (Dart puro,
   cartelle temporanee) simulano le copie in conflitto: nome e formato sono
   quelli documentati, non confrontati con una copia generata davvero. I test dei

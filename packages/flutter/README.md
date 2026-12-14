@@ -24,6 +24,7 @@ terzi**.
 | `BackupSettingsCard` | Impostazioni → Backup: cartella, backup automatico, "fai un backup ora", ripristino, e (con `pickBackupFile`) «Ripristina da un file…». |
 | `RestoreCard` | "Hai già dei dati?": ripristino da backup nelle pagine di cartella vuota o non raggiungibile, e (con `pickBackupFile`) da un file. |
 | `chooseBackup`, `confirmRestore`, `changeBackupDirDialog` | I dialoghi, se serve usarli a parte. |
+| `ConflictsTile`, `ConflictsPage`, `ConflictDetailPage` | Le copie in conflitto di Syncthing messe da parte da `ConflictResolver` (core): la riga per le impostazioni, l'elenco e il dettaglio con la **differenza** fra la versione in vigore e quella messa da parte, e i pulsanti Ripristina / Elimina. Vedi [docs/CONFLITTI.md](../../docs/CONFLITTI.md). |
 | `SharedFolders` + `SharedFoldersConfig` | Testi (italiano o inglese), icone (Material) e colori **che l'app può cambiare**; senza niente valgono i default. Due ganci facoltativi, `pickFolder` e `pickBackupFile`, per usare il selettore di sistema dell'app (vedi sotto). |
 | `SharedFoldersStrings` / `SharedFoldersStringsEn` | I testi delle schermate, in italiano e in inglese (stesse frasi, stesse firme: la versione inglese *implementa* l'italiana, quindi non compila se ne manca una). |
 | `SharedFoldersAndroid` | Il ponte verso Android: `filesDir`, `storageRoot`, `hasAllFilesAccess`, `requestAllFilesAccess`. |
@@ -42,9 +43,9 @@ possono indicare in `SharedFoldersConfig`.
    ```yaml
    dependencies:
      shared_folders_core:
-       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/core, ref: v0.4.0}
+       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/core, ref: v0.5.0}
      shared_folders_flutter:
-       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/flutter, ref: v0.4.0}
+       git: {url: https://github.com/giuliogratz/shared_folders_kit.git, path: packages/flutter, ref: v0.5.0}
    ```
 
 2. **Strato Android** (una volta per app, e dopo aver rigenerato `android/`):
@@ -124,6 +125,11 @@ Dichiarato, perché non ho potuto eseguirlo:
   versione di Android: vanno provati su un telefono vero.
 - Su **Windows e Linux** il pacchetto non ha parti native: vale ciò che si
   è provato nel nucleo.
+- **Le schermate dei conflitti** (`ConflictsTile`, `ConflictsPage`,
+  `ConflictDetailPage`) sono state analizzate, ma **mai mostrate né toccate**.
+  Il cuore (resolver, differenza a blocchi) ha i suoi test nel core; la parte
+  grafica no. `example/conflicts_demo.dart` serve a provarle: crea da sola le
+  copie in conflitto.
 - **I pulsanti nuovi** («Ripristina da un file…», «Sfoglia» con il gancio
   dell'app, il controllo del nome in «Nuova cartella» e nei dialoghi) sono
   stati analizzati contro i sorgenti di Flutter, ma **mai mostrati né toccati**.

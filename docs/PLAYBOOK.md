@@ -73,7 +73,8 @@ prossimo avvio.
   kit sa anche **sistemarli** (`ConflictResolver`: vince la versione più recente,
   le altre si conservano come `.risolto` e si rivedono): vedi
   [CONFLITTI.md](CONFLITTI.md). Il formato dei documenti e la descrizione per
-  l'utente restano dell'app (`ConflictCodec`).
+  l'utente restano dell'app (`ConflictCodec`); le schermate per rivederli
+  (dalla 0.5.0, in `shared_folders_flutter`) sono già pronte.
 
 ### R3. Una cartella sparita non è una cartella vuota
 Disco NTFS non montato, scheda SD estratta, cartella spostata, Syncthing che ha

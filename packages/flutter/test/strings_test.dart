@@ -74,6 +74,35 @@ Map<String, String> phrases(SharedFoldersStrings s) => {
       'changeDataHelp': s.changeDataHelp,
       'newDataFolderLabel': s.newDataFolderLabel,
       'invalidFolder': s.invalidFolder,
+      'conflictsTitle': s.conflictsTitle,
+      'conflictsIntro': s.conflictsIntro,
+      'conflictsNone': s.conflictsNone,
+      'conflictsParked(1)': s.conflictsParked(1),
+      'conflictsParked(3)': s.conflictsParked(3),
+      'conflictsResolved(1)': s.conflictsResolved(1),
+      'conflictsResolved(2)': s.conflictsResolved(2),
+      'conflictsLoadError': s.conflictsLoadError('E1'),
+      'conflictUnreadable': s.conflictUnreadable,
+      'conflictModified': s.conflictModified('W1'),
+      'conflictParkedVersion': s.conflictParkedVersion,
+      'conflictCurrentVersion': s.conflictCurrentVersion,
+      'conflictCurrentMissing': s.conflictCurrentMissing,
+      'conflictNoDifferences': s.conflictNoDifferences,
+      'conflictDiffLegend': s.conflictDiffLegend,
+      'conflictSkipped(1)': s.conflictSkipped(1),
+      'conflictSkipped(7)': s.conflictSkipped(7),
+      'conflictShowAll': s.conflictShowAll,
+      'conflictShowChanges': s.conflictShowChanges,
+      'conflictInvalidNote': s.conflictInvalidNote,
+      'conflictRestore': s.conflictRestore,
+      'conflictDiscard': s.conflictDiscard,
+      'conflictRestoreTitle': s.conflictRestoreTitle,
+      'conflictRestoreBody': s.conflictRestoreBody('N1'),
+      'conflictDiscardTitle': s.conflictDiscardTitle,
+      'conflictDiscardBody': s.conflictDiscardBody,
+      'conflictRestored': s.conflictRestored,
+      'conflictDiscarded': s.conflictDiscarded,
+      'conflictActionFailed': s.conflictActionFailed('E1'),
     };
 
 void main() {
@@ -114,6 +143,16 @@ void main() {
       expect(s.restored(3, 2), contains('3'));
       expect(s.restored(3, 2), contains('2'));
       expect(s.restored(3, 2), contains('Fermento'));
+      expect(s.conflictsIntro, contains('Fermento'));
+      expect(s.conflictsParked(3), contains('3'));
+      expect(s.conflictsParked(1), isNot(contains('1 versioni')));
+      expect(s.conflictsResolved(2), contains('2'));
+      expect(s.conflictsResolved(1), isNot(contains('1 conflitti')));
+      expect(s.conflictsLoadError('E1'), contains('E1'));
+      expect(s.conflictModified('W1'), contains('W1'));
+      expect(s.conflictSkipped(7), contains('7'));
+      expect(s.conflictRestoreBody('N1'), contains('"N1"'));
+      expect(s.conflictActionFailed('E1'), contains('E1'));
     }
   });
 

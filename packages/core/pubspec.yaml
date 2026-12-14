@@ -3,7 +3,7 @@ description: >-
   Nucleo in puro Dart per app che tengono i dati in una cartella di file
   sincronizzata (Syncthing): scrittura atomica, controllo della cartella,
   osservazione delle modifiche, backup zip a rotazione, ripristino sicuro.
-version: 0.4.0
+version: 0.5.0
 publish_to: none
 
 environment:

@@ -32,6 +32,8 @@ class SharedFoldersIcons {
     this.warning = Icons.warning_amber_rounded,
     this.archive = Icons.archive_outlined,
     this.restore = Icons.restore,
+    this.conflict = Icons.difference_outlined,
+    this.delete = Icons.delete_outline,
   });
 
   final IconData folder;
@@ -42,6 +44,8 @@ class SharedFoldersIcons {
   final IconData warning;
   final IconData archive;
   final IconData restore;
+  final IconData conflict;
+  final IconData delete;
 }
 
 /// Impostazioni delle schermate del kit. Tutte facoltative: senza niente si

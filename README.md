@@ -25,7 +25,8 @@ usa senza ricopiarle (e senza ripetere gli stessi errori).
 | 0.3.2 | lo script Android toglie i doppioni di risorse delle icone (`ic_launcher_background` già in `colors.xml`, `.webp` accanto a `.png`) che facevano fallire Gradle con «Duplicate resources» | ✅ 3 prove nuove; ⚠️ **mai eseguito su un vero progetto Android/Gradle** |
 | 0.3.3 | `android_keystore.py --secrets`: rifà i valori per i secrets di GitHub dalla chiave già presente (senza toccarla) | ✅ 6 prove nuove |
 | 0.3.4 | `key.properties` letto come lo legge Gradle (percorsi Windows scritti da Android Studio: `C\:\\Users\\...`) | ✅ confrontato con `java.util.Properties` vero su un campione |
-| 0.4.0 | `ConflictResolver`: sistema da solo i conflitti di Syncthing (vince la versione più recente, le altre si conservano come `.risolto` e si rivedono, si ripristinano e si confrontano riga per riga); la pagina di revisione arriva con la prossima tappa (vedi [CONFLITTI.md](docs/CONFLITTI.md)) | ✅ nucleo: 303 test (46 nuovi), regole verificate togliendole dal codice; i nuovi test passano anche su Windows (`dart test`); ⚠️ **mai provato con Syncthing reale né su Android**; 7 test vecchi della sessione falliti su Windows per colpa dei test, sistemati e da riprovare |
+| 0.4.0 | `ConflictResolver`: sistema da solo i conflitti di Syncthing (vince la versione più recente, le altre si conservano come `.risolto` e si rivedono, si ripristinano e si confrontano riga per riga); la pagina di revisione è nella 0.5.0 (vedi [CONFLITTI.md](docs/CONFLITTI.md)) | ✅ nucleo: 303 test (46 nuovi), regole verificate togliendole dal codice; **tutti verdi anche su Windows** (`dart test`, dopo aver sistemato 7 test vecchi che fallivano per colpa dei test); ⚠️ **mai provato con Syncthing reale né su Android** |
+| 0.5.0 | le schermate dei conflitti per Flutter: `ConflictsTile` (riga per le impostazioni), `ConflictsPage` (elenco), `ConflictDetailPage` (differenza riga per riga, Ripristina / Elimina); `LineDiff.fold`, `ConflictResolver.currentDocument`; `example/conflicts_demo.dart` per provarle senza Syncthing | ✅ nucleo: 310 test (7 nuovi), 4 mutazioni scoperte; testi italiano/inglese provati; ⚠️ **le schermate sono solo analizzate: mai mostrate né toccate** |
 
 ## Cosa c'è in `packages/core`
 
@@ -36,7 +37,7 @@ usa senza ricopiarle (e senza ripetere gli stessi errori).
 | `StIgnore` | Crea `.stignore` (solo se manca) con la riga dei file temporanei delle scritture atomiche. |
 | `SyncNames` | Regole sui nomi: file nascosti, temporanei (anche quelli di Syncthing, su Linux e su Windows) e copie degli editor da ignorare; riconoscere i file `.sync-conflict-`. |
 | `ConflictResolver` / `ConflictCodec` / `JsonConflictCodec` | **Sistemare i conflitti di Syncthing**: sceglie la versione più recente (la data è quella scritta nel documento), conserva le altre come `.risolto`, le fa rivedere e ripristinare (scambiando con quella in vigore). Legge, decide e scrive in una chiamata, non lancia mai, due dispositivi ottengono gli stessi file. L'app dice solo com'è fatto un documento (`ConflictCodec`); per i JSON c'è già il codec. Vedi [docs/CONFLITTI.md](docs/CONFLITTI.md). |
-| `LineDiff` | Differenza riga per riga fra due testi (uguali, tolte, aggiunte), per mostrare che cosa cambia fra due versioni. |
+| `LineDiff` | Differenza riga per riga fra due testi (uguali, tolte, aggiunte), per mostrare che cosa cambia fra due versioni; `fold` raggruppa il risultato in blocchi con le righe uguali omesse. |
 | `FolderProbe` | "Posso fidarmi di questa cartella?" Distingue **mai usata** (vuota va bene) da **sparita o svuotata** (non va bene: disco non montato, guaio di sincronizzazione). |
 | `FolderSignature` | Un'impronta della cartella (percorso, data, dimensione di ogni file dati): se cambia, qualcuno ha toccato i dati. Per il controllo periodico. |
 | `FolderWatcher` | Osserva le cartelle e dice **quali file** sono cambiati, raggruppando gli eventi. Può perdere eventi: va sempre affiancato alla firma. |
@@ -96,12 +97,12 @@ dependencies:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/core
-      ref: v0.4.0
+      ref: v0.5.0
   shared_folders_flutter:   # solo dove c'è Flutter; stesso ref del nucleo
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/flutter
-      ref: v0.4.0
+      ref: v0.5.0
 ```
 
 ## Sviluppo
@@ -110,7 +111,7 @@ dependencies:
 bash tool/check.sh          # Linux / macOS: formato, analisi, test (+ prove Python)
 .\tool\check.ps1            # Windows (PowerShell)
 cd packages/core && dart run example/notes_demo.dart
-python3 tool/bump_version.py 0.4.0   # cambia versione e ref in un colpo
+python3 tool/bump_version.py 0.5.0   # cambia versione e ref in un colpo
 python3 tool/scaffold_app.py ../fermento --app-id io.github.giuliogratz.fermento   # strumenti di rilascio in un'app
 ```
 

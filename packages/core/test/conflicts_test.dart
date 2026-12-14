@@ -777,8 +777,12 @@ void main() {
         final resolver = makeResolver();
         final v = (await resolver.parked(dir)).single;
         expect(await resolver.currentCanonical(dir, v), doc('copia', t11));
+        final current = await resolver.currentDocument(dir, v);
+        expect(current!.canonical, doc('copia', t11));
+        expect(current.modified, DateTime.utc(2026, 12, 10, 11));
         File('${dir.path}/docs/a.json').deleteSync();
         expect(await resolver.currentCanonical(dir, v), isNull);
+        expect(await resolver.currentDocument(dir, v), isNull);
       });
     });
   });

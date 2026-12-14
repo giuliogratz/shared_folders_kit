@@ -35,6 +35,21 @@ final class DiffLine {
   int get hashCode => Object.hash(op, text);
 }
 
+/// Un pezzo del confronto da mostrare: alcune righe, oppure un gruppo di righe
+/// uguali che si omettono ([LineDiff.fold]).
+final class DiffBlock {
+  const DiffBlock.lines(this.lines) : skipped = 0;
+  const DiffBlock.skipped(this.skipped) : lines = const [];
+
+  /// Le righe da mostrare (vuoto per un blocco omesso).
+  final List<DiffLine> lines;
+
+  /// Quante righe uguali sono omesse (0 per un blocco di righe).
+  final int skipped;
+
+  bool get isSkipped => skipped > 0;
+}
+
 /// Confronto riga per riga fra due testi, per mostrare a un utente che cosa
 /// cambia fra due versioni di un documento. Niente pacchetti esterni.
 abstract final class LineDiff {
@@ -82,6 +97,52 @@ abstract final class LineDiff {
   /// Quante righe sono cambiate (tolte o aggiunte).
   static int changedCount(List<DiffLine> lines) =>
       lines.where((l) => l.op != DiffOp.same).length;
+
+  /// Raggruppa [lines] in blocchi per mostrarle: le righe cambiate con
+  /// [context] righe uguali prima e dopo, e il resto omesso. Un gruppo di una
+  /// sola riga uguale non si omette (non vale "1 riga omessa"). I blocchi, messi
+  /// in fila, coprono tutte le righe: la somma delle righe mostrate e di quelle
+  /// omesse è `lines.length`.
+  static List<DiffBlock> fold(List<DiffLine> lines, {int context = 2}) {
+    final n = lines.length;
+    final c = context < 0 ? 0 : context;
+    final keep = List<bool>.filled(n, false);
+    for (var i = 0; i < n; i++) {
+      if (lines[i].op == DiffOp.same) continue;
+      final from = i - c < 0 ? 0 : i - c;
+      final to = i + c >= n ? n - 1 : i + c;
+      for (var k = from; k <= to; k++) {
+        keep[k] = true;
+      }
+    }
+    var i = 0;
+    while (i < n) {
+      if (keep[i]) {
+        i++;
+        continue;
+      }
+      var j = i;
+      while (j < n && !keep[j]) {
+        j++;
+      }
+      if (j - i == 1) keep[i] = true;
+      i = j;
+    }
+    final out = <DiffBlock>[];
+    i = 0;
+    while (i < n) {
+      final shown = keep[i];
+      var j = i;
+      while (j < n && keep[j] == shown) {
+        j++;
+      }
+      out.add(
+        shown ? DiffBlock.lines(lines.sublist(i, j)) : DiffBlock.skipped(j - i),
+      );
+      i = j;
+    }
+    return out;
+  }
 
   static List<DiffLine> _middle(List<String> a, List<String> b, int maxCells) {
     if (a.isEmpty) return [for (final t in b) DiffLine(DiffOp.added, t)];
