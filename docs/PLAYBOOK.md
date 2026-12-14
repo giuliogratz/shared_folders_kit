@@ -69,9 +69,11 @@ prossimo avvio.
 - i file `*.sync-conflict-*` sono **dati dell'utente**: si salvano nei backup, si
   **segnalano** all'utente, e non si caricano come se fossero un documento
   normale (sarebbe un id duplicato). Il kit li riconosce (`SyncNames.isConflict`)
-  e il watcher li riferisce anche se l'estensione fosse imprevista; **come
-  risolverli lo decide l'app** (in Stuff: si segnalano e l'utente confronta e
-  cancella).
+  e il watcher li riferisce anche se l'estensione fosse imprevista. Dalla 0.4.0 il
+  kit sa anche **sistemarli** (`ConflictResolver`: vince la versione più recente,
+  le altre si conservano come `.risolto` e si rivedono): vedi
+  [CONFLITTI.md](CONFLITTI.md). Il formato dei documenti e la descrizione per
+  l'utente restano dell'app (`ConflictCodec`).
 
 ### R3. Una cartella sparita non è una cartella vuota
 Disco NTFS non montato, scheda SD estratta, cartella spostata, Syncthing che ha

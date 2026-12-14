@@ -15,7 +15,7 @@ vecchi). Prima di cominciare: [PLAYBOOK.md](PLAYBOOK.md), poi
 
 ## Ordine consigliato (per ciascuna app)
 
-1. **Il kit è pubblicato?** Il tag `v0.3.4` deve esistere su GitHub
+1. **Il kit è pubblicato?** Il tag `v0.4.0` deve esistere su GitHub
    (INTEGRAZIONE §0). Repository privato: serve `KIT_TOKEN` (§2).
 2. **Dipendenze**: `shared_folders_core` e `shared_folders_flutter` con lo
    stesso `ref` (INTEGRAZIONE §1). Dalla 0.3.0: rinomina ritentata su Windows,
@@ -33,7 +33,9 @@ vecchi). Prima di cominciare: [PLAYBOOK.md](PLAYBOOK.md), poi
    avvio, `UnreachablePage`, impostazioni dei backup, installazione dello strato
    Android.
 7. **Conflitti**: il kit **riconosce** i file `.sync-conflict-` (`SyncNames`) e li
-   include nei backup; **cosa farne** (scegliere, unire, avvisare) lo decide l'app.
+   include nei backup. Dalla 0.4.0 li può anche **sistemare** (`ConflictResolver`,
+   vedi [CONFLITTI.md](CONFLITTI.md)): all'app resta il formato dei documenti
+   (`ConflictCodec`) e la pagina di revisione.
 8. **Rilascio** ([RILASCIO.md](RILASCIO.md)): `scaffold_app.py`, icone, chiave
    di firma (se l'app ne ha già una, **riusala**), secrets, tag.
 

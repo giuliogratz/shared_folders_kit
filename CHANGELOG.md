@@ -1,5 +1,45 @@
 # Cambiamenti
 
+## 0.4.0 — conflitti di Syncthing sistemati dal kit
+
+Solo `packages/core` (Dart puro, nessuna dipendenza nuova); `packages/flutter` ha la stessa
+versione e cambia solo il `ref:`. La pagina di revisione per Flutter arriva dopo. Guida:
+[docs/CONFLITTI.md](docs/CONFLITTI.md).
+
+- **`ConflictResolver`**: trova le copie `.sync-conflict-`, sceglie la versione con la data di
+  modifica più recente (letta dal documento, non dal file; a parità, il contenuto canonico
+  maggiore), mette da parte le altre come `….risolto` ed elimina solo le copie identiche a quella
+  che vale. Legge, decide e scrive in una chiamata: se un file cambia nel frattempo si salta il
+  documento e si riprova (l'utente che salva mentre si risolve non viene sovrascritto). Non
+  lancia mai; non riprova all'infinito (`resetAttempts`); due chiamate insieme non si
+  sovrappongono; due dispositivi ottengono gli stessi file con gli stessi nomi. Un file normale
+  che vince non si riscrive; senza file normale non si fa rivivere un documento cancellato; un
+  file normale non valido non si tocca.
+- **Revisione**: `parked`, `restore` (scambia con la versione in vigore, quindi si può annullare;
+  la versione ripristinata è sempre la più recente, anche con l'orologio indietro), `discard`,
+  `currentCanonical`, contatore `resolvedSinceSeen`/`markSeen`.
+- **`ConflictCodec`** (parse, restamp, describe, isImmutable, merge): ciò che l'app sa dei suoi
+  documenti. **`JsonConflictCodec`** per i documenti JSON con un campo data di modifica.
+- **`LineDiff`**: differenza riga per riga fra due testi.
+- **`SyncNames`**: `parkedSuffix`, `isParked`, `isOpenConflict`, `conflictOriginal` (dal nome di
+  una copia o di una versione messa da parte al documento, anche per copie di copie).
+  `isConflict` non cambia: riconosce ancora anche i `.risolto`.
+- **Differenze da Granaio** (che ha fatto da modello): legge-decide-scrive in una chiamata
+  (provato che nel codice di Granaio una modifica dell'utente fra lettura e sistemazione veniva
+  sostituita dalla versione vecchia), nomi deterministici delle versioni messe da parte, ripristino
+  che scambia, niente file riscritto quando vince il normale, niente documenti che rivivono. I nomi
+  dei `.risolto` sono compatibili. Vedi la guida.
+- Prove: 46 nuove in `packages/core/test` (`conflicts_test.dart` 36, `line_diff_test.dart` 8, 2 in
+  `sync_names_test.dart`); 15 mutazioni del codice (togliere una regola) fanno fallire il test
+  che la copre. **Non verificato**: Syncthing reale, Android.
+- **Prima prova dei test del nucleo su Windows** (`dart test`, SDK reale): 296 su 303 verdi, fra
+  cui tutti i nuovi. I 7 rossi erano in `folder_session_test.dart` e dipendevano dai test, non dal
+  codice: Windows non permette di rinominare né cancellare una cartella osservata con
+  `Directory.watch` (5 test che fanno «sparire» la cartella; ora usano un osservatore finto su
+  Windows, `vanishable: true`, e l'osservatore vero resta provato in `folder_watcher_test.dart`) e
+  `BackupService.list` restituisce il percorso con `\` davanti al nome del file mentre `create` usa
+  `/` (2 confronti di testo, ora fra `Uri`). **Sistemati ma da riprovare su Windows.**
+
 ## 0.3.4 — `key.properties` scritto da Android Studio
 
 Solo `templates/tool/android_keystore.py` (come la 0.3.3: copia il file in `tool/` o

@@ -33,10 +33,12 @@ class Fixture {
     bool chosen = false,
     bool seen = false,
     int keep = 30,
+    bool vanishable = false,
     FolderWatcher Function(Directory root, DataLayout layout)? watcherFactory,
     Future<void> Function(Directory root)? ensureLayout,
     List<String>? stignoreLines,
   }) async {
+    watcherFactory ??= vanishable ? vanishableWatcher : null;
     final root = await Directory.systemTemp.createTemp('sfk_session_');
     final f = Fixture._(root);
     f.prefs = FolderPrefs(f.prefsFile);
@@ -104,6 +106,19 @@ class Fixture {
   }
 }
 
+/// Osservatore per i test che fanno "sparire" la cartella dati (rinominarla o
+/// cancellarla mentre la sessione la osserva). Windows tiene aperta la cartella
+/// osservata con `Directory.watch` e non permette né di rinominarla né di
+/// cancellarla: lì si usa un osservatore finto (la sessione se ne accorge lo
+/// stesso con il controllo periodico). L'osservatore vero è provato in
+/// `folder_watcher_test.dart`. Con `SFK_FAKE_WATCHER=1` lo si usa anche sugli
+/// altri sistemi, per provare da lì questa strada.
+FolderWatcher Function(Directory root, DataLayout layout)?
+    get vanishableWatcher =>
+        Platform.isWindows || Platform.environment['SFK_FAKE_WATCHER'] == '1'
+            ? (root, layout) => FakeWatcher(root, layout)
+            : null;
+
 /// Un osservatore finto, per simulare i guasti del sistema.
 final class FakeWatcher extends FolderWatcher {
   FakeWatcher(super.root, super.layout, {this.startError});
@@ -158,6 +173,7 @@ Future<void> withFixture(
   bool chosen = false,
   bool seen = false,
   int keep = 30,
+  bool vanishable = false,
   FolderWatcher Function(Directory root, DataLayout layout)? watcherFactory,
   Future<void> Function(Directory root)? ensureLayout,
   List<String>? stignoreLines,
@@ -166,6 +182,7 @@ Future<void> withFixture(
     chosen: chosen,
     seen: seen,
     keep: keep,
+    vanishable: vanishable,
     watcherFactory: watcherFactory,
     ensureLayout: ensureLayout,
     stignoreLines: stignoreLines,
@@ -307,7 +324,7 @@ void main() {
         await f.waitFor(() => !f.session.unreachable && f.count == 4);
         expect(f.session.unreachable, isFalse);
         expect(f.count, 4);
-      }, chosen: true, seen: true);
+      }, chosen: true, seen: true, vanishable: true);
     });
 
     test('svuotata (Syncthing): non raggiungibile con il motivo "vuota"',
@@ -334,7 +351,7 @@ void main() {
         saved.renameSync(f.data.path);
         expect(await f.session.retryOpen(), isTrue);
         expect(f.count, 4);
-      }, chosen: true, seen: true);
+      }, chosen: true, seen: true, vanishable: true);
     });
 
     test('useAsNewFolder: dopo "svuotata", riparte da una cartella nuova',
@@ -483,7 +500,7 @@ void main() {
           thrown = e;
         }
         expect(thrown, isA<FolderUnavailableException>());
-      });
+      }, vanishable: true);
     });
 
     test('restoreBackup: prima un backup di sicurezza, poi ripristina',
@@ -502,7 +519,7 @@ void main() {
         // il backup di sicurezza ha un nome diverso (istante diverso)
         await Future<void>.delayed(const Duration(milliseconds: 1100));
         final info = (await f.session.listBackups()).single;
-        expect(info.file.path, first.path);
+        expect(info.file.uri, first.uri); // stesso file, anche con \ e /
         final r = await f.session.restoreBackup(info);
         expect(r.skipped, isEmpty);
         expect(await f.session.listBackups(), hasLength(2),
@@ -523,7 +540,7 @@ void main() {
         await f.session.start();
         final zip = await f.session.backupNow();
         final info = (await f.session.listBackups()).single;
-        expect(info.file.path, zip.path);
+        expect(info.file.uri, zip.uri); // stesso file, anche con \ e /
 
         // i dati spariscono del tutto (anche la cartella)
         f.data.deleteSync(recursive: true);
@@ -535,7 +552,7 @@ void main() {
         expect(f.session.unreachable, isFalse);
         expect(f.session.loading, isFalse);
         expect(f.count, 4);
-      }, chosen: true, seen: true);
+      }, chosen: true, seen: true, vanishable: true);
     });
 
     test(
@@ -848,6 +865,7 @@ void main() {
           },
           chosen: true,
           seen: true,
+          vanishable: true,
           ensureLayout: (root) async {
             if (broken) throw const FileSystemException('permessi negati');
             for (final d in sampleLayout.directories) {
@@ -1097,7 +1115,7 @@ void main() {
         expect(r.restored, hasLength(5));
         expect(f.session.unreachable, isFalse);
         expect(f.count, 5);
-      }, chosen: true, seen: true);
+      }, chosen: true, seen: true, vanishable: true);
     });
   });
 
