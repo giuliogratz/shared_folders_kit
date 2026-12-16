@@ -173,6 +173,11 @@ class SharedFoldersStrings {
   String conflictsResolved(int n) => n == 1
       ? '1 conflitto sistemato: rivedilo'
       : '$n conflitti sistemati: rivedili';
+  String conflictsIdenticalRemoved(int n) => n == 1
+      ? 'Da quando l\'app è aperta è stata eliminata 1 copia identica '
+          'all\'originale: non c\'era niente da rivedere.'
+      : 'Da quando l\'app è aperta sono state eliminate $n copie identiche '
+          'all\'originale: non c\'era niente da rivedere.';
   String conflictsLoadError(Object e) =>
       'Non riesco a leggere le versioni messe da parte: $e';
   String get conflictUnreadable => 'Versione non leggibile';
@@ -428,6 +433,12 @@ class SharedFoldersStringsEn implements SharedFoldersStrings {
   String conflictsResolved(int n) => n == 1
       ? '1 conflict resolved: review it'
       : '$n conflicts resolved: review them';
+  @override
+  String conflictsIdenticalRemoved(int n) => n == 1
+      ? 'Since the app was opened, 1 copy identical to the original was '
+          'deleted: there was nothing to review.'
+      : 'Since the app was opened, $n copies identical to the original were '
+          'deleted: there was nothing to review.';
   @override
   String conflictsLoadError(Object e) =>
       'Cannot read the versions set aside: $e';

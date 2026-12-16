@@ -587,6 +587,70 @@ void main() {
         expect(resolver.resolvedSinceSeen, 0);
       });
     });
+
+    test(
+        'una copia identica si elimina: sistemata, ma niente da rivedere e '
+        'niente contato come "da rivedere"', () async {
+      await withTempDir((dir) async {
+        final resolver = makeResolver();
+        put(dir, 'docs/a.json', doc('A', t10));
+        put(dir, copyA, doc('A', t10));
+
+        final report = await resolver.resolve(dir);
+
+        expect(report.changed, isTrue); // il file c'era e non c'è più
+        expect(report.resolved, 1);
+        expect(report.toReview, 0);
+        expect(report.removedIdentical, 1);
+        expect(resolver.resolvedSinceSeen, 0);
+        expect(resolver.identicalRemoved, 1);
+        expect(parkedFiles(dir), isEmpty);
+        expect(File('${dir.path}/$copyA').existsSync(), isFalse);
+        expect(read(dir, 'docs/a.json'), doc('A', t10));
+      });
+    });
+
+    test('la copia che vince non conta fra quelle identiche eliminate',
+        () async {
+      await withTempDir((dir) async {
+        final resolver = makeResolver();
+        put(dir, 'docs/a.json', doc('A', t10));
+        put(dir, copyA, doc('A2', t11));
+
+        final report = await resolver.resolve(dir);
+
+        expect(report.toReview, 1);
+        expect(report.removedIdentical, 0);
+        expect(resolver.resolvedSinceSeen, 1);
+        expect(resolver.identicalRemoved, 0);
+      });
+    });
+
+    test(
+        'le copie identiche eliminate non si azzerano con markSeen, '
+        'e non si sommano a quelle da rivedere', () async {
+      await withTempDir((dir) async {
+        final resolver = makeResolver();
+        put(dir, 'docs/a.json', doc('A', t10));
+        put(dir, copyA, doc('A', t10));
+        put(dir, 'docs/b.json', doc('B', t10, id: 'b'));
+        put(dir, 'docs/b.sync-conflict-20261210-120000-ABCDEFG.json',
+            doc('B2', t11, id: 'b'));
+
+        final report = await resolver.resolve(dir);
+
+        expect(report.resolved, 2);
+        expect(report.toReview, 1);
+        expect(report.removedIdentical, 1);
+        expect(resolver.resolvedSinceSeen, 1);
+        expect(resolver.identicalRemoved, 1);
+        resolver.markSeen();
+        expect(resolver.resolvedSinceSeen, 0);
+        expect(resolver.identicalRemoved, 1);
+        await resolver.resolve(dir); // niente di nuovo: non si ricontano
+        expect(resolver.identicalRemoved, 1);
+      });
+    });
   });
 
   group('resolve: unione (merge)', () {

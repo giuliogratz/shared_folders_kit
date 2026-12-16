@@ -166,6 +166,21 @@ final class ConflictReport {
   int get resolved => results
       .where((r) => r.outcome == ConflictOutcome.resolved && r.changed)
       .length;
+
+  /// Documenti sistemati che hanno lasciato una versione messa da parte, cioè
+  /// qualcosa da rivedere. Un documento la cui copia era identica all'originale
+  /// conta in [resolved] ma non qui: non c'è niente da guardare.
+  int get toReview => results
+      .where(
+          (r) => r.outcome == ConflictOutcome.resolved && r.parked.isNotEmpty)
+      .length;
+
+  /// Copie eliminate perché identiche al file normale, che è rimasto com'era
+  /// (non si è perso niente: il contenuto è ancora lì). Non conta la copia che
+  /// ha vinto: quella è finita al posto del file normale, non è stata eliminata.
+  int get removedIdentical => results
+      .where((r) => r.outcome == ConflictOutcome.resolved && !r.wroteDocument)
+      .fold(0, (n, r) => n + r.deleted.length);
 }
 
 /// Una versione messa da parte: il file `….risolto` e ciò che c'è scritto.
@@ -218,10 +233,18 @@ final class ConflictResolver {
   bool _running = false;
   final Set<String> _failed = {};
   int _resolvedSinceSeen = 0;
+  int _identicalRemoved = 0;
 
-  /// Documenti sistemati da quando si è chiamato [markSeen] l'ultima volta:
-  /// serve a mostrare "1 conflitto sistemato: rivedilo qui".
+  /// Documenti sistemati da quando si è chiamato [markSeen] l'ultima volta e
+  /// che hanno lasciato una versione da rivedere: serve a mostrare "1 conflitto
+  /// sistemato: rivedilo qui". Le copie identiche all'originale, eliminate
+  /// senza lasciare niente, non contano (vedi [identicalRemoved]).
   int get resolvedSinceSeen => _resolvedSinceSeen;
+
+  /// Copie identiche all'originale eliminate da quando esiste questo oggetto
+  /// (di norma, da quando l'app è stata aperta). Non si azzera con [markSeen]:
+  /// serve a spiegare perché un conflitto è sparito senza lasciare versioni.
+  int get identicalRemoved => _identicalRemoved;
 
   /// L'utente ha visto l'elenco: azzera [resolvedSinceSeen].
   void markSeen() => _resolvedSinceSeen = 0;
@@ -287,7 +310,8 @@ final class ConflictResolver {
         results.add(r);
       }
       final report = ConflictReport(results);
-      _resolvedSinceSeen += report.resolved;
+      _resolvedSinceSeen += report.toReview;
+      _identicalRemoved += report.removedIdentical;
       return report;
     } on Object {
       return ConflictReport.empty;

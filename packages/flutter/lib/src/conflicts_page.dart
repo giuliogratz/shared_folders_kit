@@ -138,6 +138,14 @@ class _ConflictsPageState extends State<ConflictsPage> {
               style: TextStyle(color: cfg.muted(context), height: 1.4),
             ),
           ),
+          if (widget.resolver.identicalRemoved > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                s.conflictsIdenticalRemoved(widget.resolver.identicalRemoved),
+                style: TextStyle(color: cfg.muted(context), height: 1.4),
+              ),
+            ),
           if (items.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),

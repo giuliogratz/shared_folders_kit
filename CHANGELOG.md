@@ -1,5 +1,24 @@
 # Cambiamenti
 
+## 0.5.1 — il «conflitto sistemato» conta solo se c'è qualcosa da rivedere
+
+Trovato provando la 0.5.0 su Android: una copia in conflitto **identica** al file normale
+(succede spesso con Syncthing) veniva eliminata e contata come «conflitto sistemato: rivedilo»,
+ma non restava nessuna versione da rivedere. L'avviso prometteva una cosa che la pagina non aveva.
+
+- **`resolvedSinceSeen`** ora conta solo i documenti che hanno lasciato una versione messa da parte
+  (`ConflictReport.toReview`, nuovo). `ConflictReport.resolved` non cambia: continua a contare ogni
+  documento sistemato con una modifica sul disco.
+- **`ConflictResolver.identicalRemoved`** (nuovo, non si azzera con `markSeen`) e
+  **`ConflictReport.removedIdentical`**: quante copie identiche al file normale sono state eliminate.
+  La copia che vince non conta (finisce al posto del file normale, non viene eliminata).
+- **`ConflictsPage`** mostra, se ce ne sono, «Da quando l'app è aperta è stata eliminata 1 copia
+  identica all'originale: non c'era niente da rivedere.» Così «nessuna versione messa da parte» non
+  resta un mistero. Frase nuova `conflictsIdenticalRemoved(n)` in italiano e in inglese.
+- 3 prove nuove nel nucleo (copia identica; copia che vince; contatori che non si sommano né si
+  azzerano a sproposito), 4 mutazioni scoperte; 1 frase in più verificata nei testi.
+- **Non cambia** niente nelle regole: chi vince, che cosa si mette da parte, che cosa si elimina.
+
 ## 0.5.0 — le schermate dei conflitti
 
 `packages/flutter` guadagna le schermate per rivedere le versioni messe da parte dal

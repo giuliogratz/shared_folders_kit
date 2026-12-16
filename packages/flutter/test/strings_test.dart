@@ -81,6 +81,8 @@ Map<String, String> phrases(SharedFoldersStrings s) => {
       'conflictsParked(3)': s.conflictsParked(3),
       'conflictsResolved(1)': s.conflictsResolved(1),
       'conflictsResolved(2)': s.conflictsResolved(2),
+      'conflictsIdenticalRemoved(1)': s.conflictsIdenticalRemoved(1),
+      'conflictsIdenticalRemoved(3)': s.conflictsIdenticalRemoved(3),
       'conflictsLoadError': s.conflictsLoadError('E1'),
       'conflictUnreadable': s.conflictUnreadable,
       'conflictModified': s.conflictModified('W1'),
@@ -148,6 +150,8 @@ void main() {
       expect(s.conflictsParked(1), isNot(contains('1 versioni')));
       expect(s.conflictsResolved(2), contains('2'));
       expect(s.conflictsResolved(1), isNot(contains('1 conflitti')));
+      expect(s.conflictsIdenticalRemoved(3), contains('3'));
+      expect(s.conflictsIdenticalRemoved(1), isNot(contains('1 copie')));
       expect(s.conflictsLoadError('E1'), contains('E1'));
       expect(s.conflictModified('W1'), contains('W1'));
       expect(s.conflictSkipped(7), contains('7'));

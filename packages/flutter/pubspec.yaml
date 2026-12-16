@@ -3,7 +3,7 @@ description: >-
   Interfaccia Flutter per app che tengono i dati in una cartella di file
   sincronizzata (Syncthing): ponte Android per l'accesso ai file, selettore di
   cartelle, schede di backup e ripristino, pagina "cartella non raggiungibile".
-version: 0.5.0
+version: 0.5.1
 publish_to: none
 
 environment:
@@ -23,7 +23,7 @@ dependencies:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/core
-      ref: v0.5.0
+      ref: v0.5.1
 
 dev_dependencies:
   flutter_test:

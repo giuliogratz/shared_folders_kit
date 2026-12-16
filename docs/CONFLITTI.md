@@ -99,6 +99,7 @@ await conflicts.discard(list.first);
 
 // la riga delle impostazioni ("2 conflitti sistemati: rivedili"):
 conflicts.resolvedSinceSeen;  conflicts.markSeen();          // all'apertura della pagina
+conflicts.identicalRemoved;                                  // copie identiche eliminate (non si azzera)
 ```
 
 `resolve` elenca le cartelle del layout a ogni chiamata: conviene chiamarlo solo
@@ -120,15 +121,15 @@ Per gli altri formati (Markdown con frontmatter, YAML…) si scrive il proprio:
 `parse` deve produrre la forma canonica con lo stesso codificatore che l'app usa
 per scrivere.
 
-### Le schermate (Flutter): `shared_folders_flutter` ≥ 0.5.0
+### Le schermate (Flutter): `shared_folders_flutter` ≥ 0.5.1
 
 Tre widget, che ricevono il resolver e la cartella dei dati (non c'è niente da
 aggiungere a `FolderHost`):
 
 | Widget | Cosa fa |
 |---|---|
-| `ConflictsTile` | La riga per le impostazioni: «Conflitti di sincronizzazione», con «2 versioni messe da parte» oppure, in colore di avviso, «1 conflitto sistemato: rivedilo» (`resolvedSinceSeen`). Aprendola chiama `markSeen`. |
-| `ConflictsPage` | L'elenco delle versioni messe da parte, con il testo che spiega che cosa sono e che non entrano nei backup. |
+| `ConflictsTile` | La riga per le impostazioni: «Conflitti di sincronizzazione», con «2 versioni messe da parte» oppure, in colore di avviso, «1 conflitto sistemato: rivedilo» (`resolvedSinceSeen`: conta solo i documenti che hanno lasciato una versione da rivedere; da 0.5.1). Aprendola chiama `markSeen`. |
+| `ConflictsPage` | L'elenco delle versioni messe da parte, con il testo che spiega che cosa sono e che non entrano nei backup. Se da quando l'app è aperta sono state eliminate copie identiche al file normale (`identicalRemoved`, da 0.5.1) lo dice: «nessuna versione» non resta un mistero. |
 | `ConflictDetailPage` | Una versione: data di modifica delle due versioni, **differenza riga per riga** (righe uguali omesse, pulsante «Mostra tutto il testo») e i pulsanti **Ripristina** e **Elimina**, ciascuno con la sua conferma. |
 
 ```dart

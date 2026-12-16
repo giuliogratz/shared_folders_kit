@@ -27,6 +27,7 @@ usa senza ricopiarle (e senza ripetere gli stessi errori).
 | 0.3.4 | `key.properties` letto come lo legge Gradle (percorsi Windows scritti da Android Studio: `C\:\\Users\\...`) | ✅ confrontato con `java.util.Properties` vero su un campione |
 | 0.4.0 | `ConflictResolver`: sistema da solo i conflitti di Syncthing (vince la versione più recente, le altre si conservano come `.risolto` e si rivedono, si ripristinano e si confrontano riga per riga); la pagina di revisione è nella 0.5.0 (vedi [CONFLITTI.md](docs/CONFLITTI.md)) | ✅ nucleo: 303 test (46 nuovi), regole verificate togliendole dal codice; **tutti verdi anche su Windows** (`dart test`, dopo aver sistemato 7 test vecchi che fallivano per colpa dei test); ⚠️ **mai provato con Syncthing reale né su Android** |
 | 0.5.0 | le schermate dei conflitti per Flutter: `ConflictsTile` (riga per le impostazioni), `ConflictsPage` (elenco), `ConflictDetailPage` (differenza riga per riga, Ripristina / Elimina); `LineDiff.fold`, `ConflictResolver.currentDocument`; `example/conflicts_demo.dart` per provarle senza Syncthing | ✅ nucleo: 310 test (7 nuovi), 4 mutazioni scoperte; testi italiano/inglese provati; ⚠️ **le schermate sono solo analizzate: mai mostrate né toccate** |
+| 0.5.1 | il «conflitto sistemato: rivedilo» compare solo se c'è una versione da rivedere; la pagina dice quante copie identiche all'originale sono state eliminate (`identicalRemoved`) | ✅ nucleo: 313 test (3 nuovi), 4 mutazioni scoperte; ⚠️ **la pagina è solo analizzata: mai mostrata** |
 
 ## Cosa c'è in `packages/core`
 
@@ -97,12 +98,12 @@ dependencies:
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/core
-      ref: v0.5.0
+      ref: v0.5.1
   shared_folders_flutter:   # solo dove c'è Flutter; stesso ref del nucleo
     git:
       url: https://github.com/giuliogratz/shared_folders_kit.git
       path: packages/flutter
-      ref: v0.5.0
+      ref: v0.5.1
 ```
 
 ## Sviluppo
@@ -111,7 +112,7 @@ dependencies:
 bash tool/check.sh          # Linux / macOS: formato, analisi, test (+ prove Python)
 .\tool\check.ps1            # Windows (PowerShell)
 cd packages/core && dart run example/notes_demo.dart
-python3 tool/bump_version.py 0.5.0   # cambia versione e ref in un colpo
+python3 tool/bump_version.py 0.5.1   # cambia versione e ref in un colpo
 python3 tool/scaffold_app.py ../fermento --app-id io.github.giuliogratz.fermento   # strumenti di rilascio in un'app
 ```
 
